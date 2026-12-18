@@ -1,0 +1,1334 @@
+<!DOCTYPE html>
+<script type="application/json" id="cowork-artifact-meta">
+{
+  "name": "Signature App",
+  "schemaVersion": 1,
+  "description": "Signature — intention-first fragrance app (v1). Three screens: the Door, the Wardrobe, the Fitting. Live-connected to the Signature Supabase project; wear log, rejections, and fittings persist.",
+  "mcpTools": [],
+  "mcpServerNames": []
+}
+</script>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Signature</title>
+<meta name="robots" content="noindex, nofollow, noai, noimageai">
+<meta name="theme-color" content="#F1EBE1">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Signature">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<link rel="apple-touch-icon" href="icon.png">
+<link rel="icon" href="icon.png">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Newsreader:ital,opsz,wght@0,6..72,400;0,6..72,500;1,6..72,400;1,6..72,500&family=Hanken+Grotesk:wght@400;500;600;700&family=Spline+Sans+Mono:wght@400;500&display=swap" rel="stylesheet">
+<style>
+  /* ============================================================
+     SIGNATURE v3 — the whole arc.
+     Browse on one screen; choosing opens a sheet with the
+     bartender's pour, two alternates, and an "other" you can
+     actually talk into. The chosen scent gets its own moment.
+     The day ends with a bow, and the wardrobe actually closes.
+     ============================================================ */
+  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+  html, body { margin: 0; padding: 0; }
+  body { background: #E7E1D7; font-family: 'Hanken Grotesk', system-ui, sans-serif; color: #2A2620; }
+  #app { max-width: 430px; margin: 0 auto; min-height: 100dvh; background: #F1EBE1; box-shadow: 0 0 40px rgba(60,46,30,0.12); }
+  @media (max-width: 470px) { #app { box-shadow: none; } }
+
+  .screen { min-height: 100dvh; padding: max(58px, env(safe-area-inset-top) + 34px) 22px 56px; }
+
+  .brandmark { font-size: 11px; letter-spacing: 0.34em; text-transform: uppercase; color: #A99E8E; font-weight: 600; }
+  .kicker    { font-size: 11px; letter-spacing: 0.14em; text-transform: uppercase; color: #A99E8E; font-weight: 600; }
+  .headline  { font-family: 'Newsreader', serif; font-weight: 500; letter-spacing: -0.01em; color: #2A2620; text-wrap: balance; }
+  .subhead   { font-size: 13.5px; line-height: 1.5; color: #6B6258; }
+  .voice     { font-family: 'Newsreader', serif; font-style: italic; color: #3A352D; }
+  .mono-chip { font-family: 'Spline Sans Mono', monospace; font-size: 11px; letter-spacing: 0.02em; color: #7C5A45; background: #F6EDE6; border: 1px solid #E7D7C9; padding: 5px 9px; border-radius: 999px; }
+
+  .card {
+    background: #FBF8F2; border: 1px solid #E7DECF; border-radius: 18px;
+    padding: 16px; cursor: pointer; box-shadow: 0 1px 2px rgba(60,46,30,0.05);
+    transition: transform .3s cubic-bezier(.2,.7,.3,1.1), border-color .3s ease, background .3s ease, box-shadow .3s ease;
+  }
+  .card.lift { background: #FAF2E9; transform: translateY(-4px); box-shadow: 0 12px 26px rgba(66,86,107,0.16); }
+  .card.open { background: #FAF2E9; box-shadow: 0 12px 26px rgba(66,86,107,0.14); }
+
+  /* nothing grays out — things come FORWARD when you reach for them */
+  @media (hover: hover) {
+    .card:hover:not(.open) { transform: translateY(-3px); box-shadow: 0 8px 18px rgba(60,46,30,0.13); }
+    .chip:hover { transform: translateY(-2px); box-shadow: 0 5px 12px rgba(60,46,30,0.14); }
+    .pill-btn:hover, .ghost-pill:hover { transform: translateY(-1px); }
+    .mono-chip:hover { transform: translateY(-1px); box-shadow: 0 3px 8px rgba(60,46,30,0.12); }
+  }
+  .chip, .pill-btn, .ghost-pill, .mono-chip { transition: transform .2s ease, box-shadow .2s ease, background .25s ease, color .25s ease, border-color .25s ease; }
+
+  .bottle-thumb {
+    width: 46px; height: 58px; border-radius: 8px 8px 10px 10px; flex-shrink: 0;
+    object-fit: cover; box-shadow: 0 1px 3px rgba(60,46,30,0.25);
+  }
+  .bottle-hero {
+    width: 100%; max-height: 240px; object-fit: cover; border-radius: 13px; display: block;
+    box-shadow: 0 3px 12px rgba(60,46,30,0.15);
+  }
+
+  .pill-btn {
+    display: inline-flex; align-items: center; gap: 7px; border: none; cursor: pointer;
+    font-family: 'Hanken Grotesk', sans-serif; font-size: 13.5px; font-weight: 600;
+    letter-spacing: .01em; color: #FBF8F2; padding: 10px 16px; border-radius: 999px;
+  }
+  .ghost-pill {
+    display: inline-flex; align-items: center; justify-content: center; cursor: pointer;
+    font-size: 12.5px; color: #6B6258; background: #FBF8F2; border: 1px solid #E1D7C6;
+    padding: 9px 15px; border-radius: 999px;
+  }
+  .backlink { font-size: 13px; color: #6B6258; cursor: pointer; display: inline-flex; align-items: center; gap: 5px; }
+
+  .go-arrow {
+    display: inline-flex; align-items: center; justify-content: center;
+    width: 26px; height: 26px; border-radius: 999px; flex-shrink: 0;
+    color: #FBF8F2; font-size: 14px; line-height: 1;
+    animation: nudgeIn .4s ease both;
+  }
+  @keyframes nudgeIn { from { opacity: 0; transform: translateX(-6px); } to { opacity: 1; transform: none; } }
+  @keyframes scReveal { from { opacity: 0; transform: translateY(5px); } to { opacity: 1; transform: none; } }
+  @keyframes scSlide  { from { opacity: 0; transform: translateX(14px); } to { opacity: 1; transform: none; } }
+  .reveal { animation: scReveal 0.35s ease both; }
+  .slide  { animation: scSlide 0.4s ease both; }
+
+  /* --- the sheet: choosing gets its own surface ----------------- */
+  #sheet-backdrop {
+    position: fixed; inset: 0; background: rgba(42,38,32,0.38); z-index: 40;
+    animation: fadeIn .25s ease both;
+  }
+  @keyframes fadeIn { from { opacity: 0; } to { opacity: 1; } }
+  #sheet {
+    position: fixed; left: 50%; transform: translateX(-50%);
+    bottom: 0; width: 100%; max-width: 430px; max-height: 86dvh; overflow-y: auto;
+    background: #F6F1E7; border-radius: 22px 22px 0 0; z-index: 41;
+    padding: 18px 20px max(26px, env(safe-area-inset-bottom) + 16px);
+    box-shadow: 0 -12px 40px rgba(42,38,32,0.25);
+    animation: sheetUp .35s cubic-bezier(.2,.7,.3,1) both;
+  }
+  @keyframes sheetUp { from { transform: translate(-50%, 40px); opacity: 0; } to { transform: translate(-50%, 0); opacity: 1; } }
+  .sheet-handle { width: 40px; height: 4px; border-radius: 999px; background: #D6CBB8; margin: 0 auto 14px; }
+
+  textarea.aside {
+    width: 100%; min-height: 64px; resize: vertical;
+    font-family: 'Newsreader', serif; font-style: italic; font-size: 15px; line-height: 1.45; color: #3A352D;
+    background: #FBF8F2; border: 1px solid #E1D7C6; border-radius: 13px; padding: 11px 13px;
+    outline: none;
+  }
+  textarea.aside:focus { border-color: #B8A88C; }
+
+  #toast {
+    position: fixed; left: 50%; bottom: 24px; transform: translateX(-50%);
+    background: #3A352D; color: #F1EBE1; font-size: 12.5px; padding: 10px 16px;
+    border-radius: 999px; opacity: 0; pointer-events: none; transition: opacity .3s ease;
+    max-width: 88vw; text-align: center; z-index: 60;
+  }
+  #toast.on { opacity: 1; }
+  #loading { min-height: 100dvh; display: flex; align-items: center; justify-content: center; flex-direction: column; gap: 14px; color: #A99E8E; }
+  .gate-in { width: 100%; font-family: 'Hanken Grotesk', sans-serif; font-size: 16px; color: #2A2620;
+    background: #FBF8F2; border: 1px solid #E1D7C6; border-radius: 13px; padding: 13px 14px; outline: none; }
+  .gate-in:focus { border-color: #B8A88C; }
+  .gate-link { font-size: 13px; color: #6B6258; cursor: pointer; text-decoration: underline; text-underline-offset: 3px; text-decoration-color: #D6CBB8; background: none; border: none; padding: 0; font-family: inherit; }
+  .gate-msg { font-family: 'Newsreader', serif; font-style: italic; font-size: 15px; line-height: 1.5; color: #7C5A45; min-height: 1.5em; }
+  .signout { display: block; text-align: center; margin: -30px auto 34px; font-size: 12px; color: #A99E8E; cursor: pointer; background: none; border: none; font-family: inherit; text-decoration: underline; text-underline-offset: 3px; text-decoration-color: #DCD2C2; }
+  .breath { font-family: 'Newsreader', serif; font-style: italic; font-size: 16px; color: #6B6258; animation: scReveal 1.2s ease both; }
+</style>
+</head>
+<body>
+<div id="app"><div id="loading"><div class="brandmark">Signature</div><div class="breath">opening the closet…</div></div></div>
+<div id="overlay"></div>
+<div id="toast"></div>
+
+<script src="supabase.js"></script>
+<script>
+/* ==============================================================
+   DATA LAYER
+   ============================================================== */
+const SB_URL = 'https://nbrevwmrzlpcrhwvoohg.supabase.co';
+const SB_KEY = 'sb_publishable_uPa_NOFlGOqfq022Ewcriw_pFl9tHEA';
+
+// Each person has their own closet. The public key only opens the
+// front door; every shelf read or write carries the signed-in
+// person's own pass, and the database only shows them their rows.
+const RECOVERY = /type=recovery/.test(location.hash);
+const auth = supabase.createClient(SB_URL, SB_KEY, {
+  auth: { persistSession: true, autoRefreshToken: true, detectSessionInUrl: true },
+}).auth;
+async function pass() {
+  const { data } = await auth.getSession();
+  return data.session ? data.session.access_token : null;
+}
+const HOME = location.origin + location.pathname;
+
+async function sb(path, opts = {}) {
+  const tk = await pass();
+  if (!tk) { showGate('in', 'Your sign-in ran out — come back in.'); throw new Error('signed out'); }
+  const res = await fetch(`${SB_URL}/rest/v1/${path}`, {
+    ...opts,
+    headers: {
+      'apikey': SB_KEY, 'Authorization': `Bearer ${tk}`, 'Content-Type': 'application/json',
+      ...(opts.method && opts.method !== 'GET' ? { 'Prefer': 'return=representation' } : {}),
+      ...(opts.headers || {}),
+    },
+  });
+  if (!res.ok) throw new Error(`${res.status}: ${await res.text()}`);
+  return res.status === 204 ? null : res.json();
+}
+const sbGet    = (path)       => sb(path);
+const sbPost   = (path, body) => sb(path, { method: 'POST',  body: JSON.stringify(body) });
+const sbPatch  = (path, body) => sb(path, { method: 'PATCH', body: JSON.stringify(body) });
+const sbDelete = (path)       => sb(path, { method: 'DELETE' });
+
+// The bartender's brain: each beat of the arc sends a situation brief
+// to the edge function, which asks Claude to say the line. Returns null
+// (and the app falls back to its crafted templates) if the AI isn't
+// configured or doesn't answer in time.
+async function ai(beat, context, timeoutMs = 9000) {
+  try {
+    const tk = await pass();
+    if (!tk) return null;
+    const ctrl = new AbortController();
+    const t = setTimeout(() => ctrl.abort(), timeoutMs);
+    const res = await fetch(`${SB_URL}/functions/v1/bartender`, {
+      method: 'POST', signal: ctrl.signal,
+      headers: { 'apikey': SB_KEY, 'Authorization': `Bearer ${tk}`, 'Content-Type': 'application/json' },
+      body: JSON.stringify({ beat, context }),
+    });
+    clearTimeout(t);
+    if (!res.ok) return null;
+    const data = await res.json();
+    return data.line || null;
+  } catch (e) { return null; }
+}
+
+function toast(msg) {
+  const t = document.getElementById('toast');
+  t.textContent = msg; t.classList.add('on');
+  clearTimeout(t._h); t._h = setTimeout(() => t.classList.remove('on'), 4200);
+}
+
+/* ==============================================================
+   COPY
+   ============================================================== */
+const STYLES = [
+  { id: 'uniform', name: 'The Uniform',
+    line: "One scent that's just me. I'd rather not think about it again.",
+    swatch: 'repeating-linear-gradient(45deg,#2C2820,#2C2820 3px,#3a342b 3px,#3a342b 6px)',
+    reflection: 'A uniform person. Then we find your one — and protect it. You stop shopping and start belonging to it.',
+    chips: ['warm', 'close to skin', 'never loud'] },
+  { id: 'clean', name: 'Clean & Unfussy',
+    line: 'Present, never loud. Like I just smell good — not like I tried.',
+    swatch: 'repeating-linear-gradient(0deg,#ECE4D6,#ECE4D6 5px,#E0D6C4 5px,#E0D6C4 6px)',
+    reflection: 'Unfussy. We keep it quiet — things that read as you, showered, not you, trying.',
+    chips: ['soft musk', 'cotton', 'pared back'] },
+  { id: 'armor', name: 'Armor',
+    line: 'I want it to talk for me. To walk in before I do.',
+    swatch: 'repeating-linear-gradient(45deg,#79392A,#79392A 4px,#6c3324 4px,#6c3324 8px)',
+    reflection: 'Armor. We build the one that enters first — and learn when to wear it, and when to let it rest.',
+    chips: ['warm spice', 'leather', 'presence'] },
+  { id: 'wardrobe', name: 'The Wardrobe',
+    line: "A different one for the day I'm having. I like options.",
+    swatch: 'linear-gradient(135deg,#A6603F 0 25%,#7E8466 25% 50%,#C9B79C 50% 75%,#2C2820 75% 100%)',
+    reflection: 'A wardrobe person — like you. Yours runs deep; my job is knowing it better than the back of the cabinet does.',
+    chips: ['bright', 'grounding', 'after dark'] },
+];
+const PROFILE_LABELS = { uniform: 'the uniform', clean: 'clean & unfussy', armor: 'armor', wardrobe: 'the wardrobe', unsure: 'still looking' };
+const UNSURE_REFLECTION = "No rush. We'll walk the racks together — you point at what you like, I'll hand you the words for it.";
+
+function greeting() {
+  const h = new Date().getHours();
+  if (h < 5)  return 'Late one. The wardrobe never minds.';
+  if (h < 12) return 'Morning. The wardrobe is open.';
+  if (h < 18) return 'Afternoon. The wardrobe is open.';
+  return 'Evening. The wardrobe is open.';
+}
+
+function rejectCopy(scentName, feelLabel, notMeCount) {
+  return [
+    { id: 'too_much', label: 'too much',
+      line: `“${feelLabel}” loosened away from ${scentName}’s loudest notes. I’ll reach for its quieter cousins first next time.` },
+    { id: 'not_today', label: 'just not today',
+      line: `Fair. It stays your ${feelLabel} pick — I don’t argue with the nose.` },
+    { id: 'not_me', label: 'not me',
+      line: notMeCount >= 3
+        ? `That’s ${notMeCount} “not me”s now. Gently: does ${scentName} still earn its shelf space?`
+        : notMeCount === 2
+          ? `Noted, and that’s twice now. One more and I’ll gently ask whether ${scentName} still earns its shelf space.`
+          : `Noted. Once is a mood — I’m writing it down, not concluding anything.` },
+  ];
+}
+
+const CHECKIN_COPY = {
+  right:   (s, f) => `Good. ${s} for “${f}” holds — the shelf remembers.`,
+  off:     (s, f) => `Noted. ${s} drifted off “${f}” that day. I’ll hold that pairing a little more lightly.`,
+  skipped: (s, f) => `That happens. Back on the shelf it goes — no wear counted, no judgment filed.`,
+};
+
+const FITTINGS = {
+  soft: {
+    translate: 'Soft, the way you use it, reads less like sweet and more like unarmored — skin you’d let someone lean into, not a statement.',
+    directions: ['iris & powder', 'clean warm musk', 'cashmere woods', 'skin-milk'],
+    shapes: [
+      { name: 'Second Skin', notes: 'iris · white musk · cashmere wood', from: '#EBE1D0', to: '#D8CBB4' },
+      { name: 'Quiet Hours', notes: 'heliotrope · almond skin · warm milk', from: '#E7D9C6', to: '#CDBBA0' },
+    ],
+  },
+  quiet: {
+    translate: 'Quiet, for you, isn’t absence — it’s a scent that stays within arm’s reach and never announces the room.',
+    directions: ['clean musk', 'blond woods', 'cool paper', 'washed cotton'],
+    shapes: [
+      { name: 'Close Range', notes: 'white musk · blond cedar · linen', from: '#E9E4D8', to: '#D3CBB8' },
+      { name: 'Low Light', notes: 'cool iris · paper · pale amber', from: '#E4DDCC', to: '#C9BEA6' },
+    ],
+  },
+};
+const FITTING_FALLBACK = (label) => ({
+  translate: `Let’s find the shape of “${label}” together before we name a bottle.`,
+  directions: ['warm', 'clean', 'close', 'a little unexpected'],
+  shapes: [
+    { name: 'Shape One', notes: 'to be drawn from your reactions', from: '#E9E1D2', to: '#D2C6AE' },
+    { name: 'Shape Two', notes: 'to be drawn from your reactions', from: '#E3D6C4', to: '#C7B79C' },
+  ],
+});
+
+/* ==============================================================
+   STATE
+   ============================================================== */
+const S = {
+  profile: null, feelings: [], shelf: [],
+  screen: 'door',            // door | wardrobe | fitting | closed
+  selected: null,
+  feeling: null, passed: [],
+  sheet: null,               // null | {mode:'choice'} | {mode:'chosen', scent, wearId}
+  rejecting: false, rejectReason: null, learnedLine: '',
+  asideReply: null,          // bartender's response to free text
+  asideOffer: null,          // a shelf scent recognized in her text
+  checkin: null, checkinLine: '', checkinAsk: null,   // checkinAsk: AI-phrased question
+  lastCheckin: null,         // {id, scent, feeling, outcome} — kept so a comment can follow
+  noteOpen: false, noteReply: null,                    // the "any other thoughts?" flow
+  todaysWear: null,          // {name, feeling_id, id} if she already dressed today
+  alreadyDressed: false,     // true when boot found today's wear (vs. just bowed now)
+  showered: false,           // canvas wiped since the last wear
+  lotion: null,              // scented non-perfume on the canvas
+  counterOpen: false,        // false | 'note' | 'lotion'
+  counterReply: null, counterOffer: null,
+  openScent: null,           // which shelf card is expanded
+  loreLoading: false,
+  arrival: null,             // 'pending' | 'dismissed' — the showing-up-or-returning fork
+  todayRow: null,            // today's raw wear row, for the coming-back check-in
+  sendoffLine: null,         // AI send-off line, when it arrives
+  fitting: null, shapes: [],
+};
+
+function daysAgo(dateStr) {
+  if (!dateStr) return null;
+  const d = new Date(dateStr + 'T00:00:00');
+  const today = new Date(); today.setHours(0,0,0,0);
+  return Math.round((today - d) / 86400000);
+}
+function humanWorn(dateStr) {
+  const n = daysAgo(dateStr);
+  if (n === null) return null;
+  if (n <= 0) return 'today';
+  if (n === 1) return 'yesterday';
+  if (n < 14) return `${n} days ago`;
+  return `${Math.round(n / 7)} weeks ago`;
+}
+const accent = () => (S.profile && S.profile.accent) || '#42566B';
+const feelingLabel = (id) => (S.feelings.find(f => f.id === id) || {}).label || id || '';
+const esc = (s) => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+
+function candidatesFor(feelingId) {
+  return S.shelf
+    .filter(p => (p.feeling_ids || []).includes(feelingId) && !S.passed.includes(p.id))
+    .sort((a, b) => {
+      if (!a.last_worn && !b.last_worn) return 0;
+      if (!a.last_worn) return -1;
+      if (!b.last_worn) return 1;
+      return a.last_worn.localeCompare(b.last_worn);
+    });
+}
+function usualId() {
+  const worn = S.shelf.filter(p => (p.wear_count || 0) >= 3);
+  if (!worn.length) return null;
+  worn.sort((a, b) => (b.wear_count || 0) - (a.wear_count || 0));
+  return worn[0].id;
+}
+
+/* ==============================================================
+   LOAD
+   ============================================================== */
+async function loadAll() {
+  const today = new Date(); today.setHours(0,0,0,0);
+  const iso = today.toISOString().slice(0, 10);
+  const since = new Date(Date.now() - 18 * 3600 * 1000).toISOString();   // canvas events are about recency
+  const [profiles, feelings, shelf, pending, todays, skin] = await Promise.all([
+    sbGet('profile?select=*&limit=1'),
+    sbGet('feelings?select=*&order=sort_order'),
+    sbGet('shelf?select=*'),
+    sbGet(`wear_log?select=*,scents(name)&outcome=is.null&worn_on=lt.${iso}&order=worn_on.desc,created_at.desc&limit=1`),
+    sbGet(`wear_log?select=*,scents(name,notes)&worn_on=eq.${iso}&order=created_at.desc&limit=1`),
+    sbGet(`asides?select=kind,text,created_at&kind=in.(shower,lotion)&created_at=gte.${since}&order=created_at.asc`),
+  ]);
+  S.profile = profiles[0] || null;
+  S.feelings = feelings;
+  S.shelf = shelf;
+  S.checkin = pending[0] || null;
+  const t = todays[0];
+
+  // --- the canvas: what's actually on her skin right now ---
+  const lastShower = [...skin].reverse().find(e => e.kind === 'shower');
+  S.showered = !!(lastShower && (!t || lastShower.created_at > t.created_at));
+  const lotions = skin.filter(e => e.kind === 'lotion' && (!lastShower || e.created_at > lastShower.created_at));
+  S.lotion = lotions.length ? lotions[lotions.length - 1].text : null;
+
+  if (t && t.outcome !== 'skipped') {
+    S.todaysWear = { id: t.id, name: (t.scents || {}).name || 'something', notes: (t.scents || {}).notes || '', feeling_id: t.feeling_id };
+    S.todayRow = t;
+    // dressed and back at the closet: the bartender asks if she's showing up
+    // or returning — no auto-parking on the send-off screen anymore
+    if (!S.showered && t.outcome === null) S.arrival = 'pending';
+  }
+  // if there's a check-in waiting, let the AI phrase the question in its own words
+  if (S.checkin) {
+    const c = S.checkin;
+    ai('check_in_ask', {
+      scent: (c.scents || {}).name, feeling: feelingLabel(c.feeling_id),
+      when: humanWorn(c.worn_on),
+    }).then(line => { if (line && S.checkin) { S.checkinAsk = line; render(); } });
+  }
+}
+async function refreshShelf() { S.shelf = await sbGet('shelf?select=*'); }
+
+/* ==============================================================
+   ACTIONS
+   ============================================================== */
+function selectStyle(id) { S.selected = S.selected === id ? null : id; render(); }
+
+async function enterCloset(styleId) {
+  S.screen = 'wardrobe'; S.feeling = null; S.passed = []; S.sheet = null; render();
+  try {
+    if (S.profile && S.profile.style_id !== styleId) {
+      await sbPatch(`profile?id=eq.${S.profile.id}`, { style_id: styleId, updated_at: new Date().toISOString() });
+      S.profile.style_id = styleId; render();
+    }
+  } catch (e) { toast('Saved locally only — couldn’t reach the shelf.'); }
+}
+
+async function answerCheckin(outcome) {
+  const c = S.checkin; if (!c) return;
+  const scentName = (c.scents || {}).name || 'it';
+  const fl = feelingLabel(c.feeling_id);
+  try {
+    await sbPatch(`wear_log?id=eq.${c.id}`, { outcome, checked_at: new Date().toISOString() });
+    S.checkinLine = CHECKIN_COPY[outcome](scentName, fl);   // template first — instant
+    S.lastCheckin = { id: c.id, scent: scentName, feeling: fl, outcome };
+    // reporting "never put it on" about today's wear clears the canvas
+    if (S.todaysWear && c.id === S.todaysWear.id && outcome === 'skipped') S.todaysWear = null;
+    S.noteOpen = false; S.noteReply = null;
+    S.checkin = null; S.checkinAsk = null;
+    await refreshShelf();
+    // ...then let the AI react in its own words, and swap the line in
+    ai('check_in_react', { scent: scentName, feeling: fl, outcome })
+      .then(line => { if (line && S.checkinLine) { S.checkinLine = line; render(); } });
+  } catch (e) { toast('Couldn’t save that — I’ll ask again next time.'); }
+  render();
+}
+
+// "any other thoughts?" — the optional comment on how it wore.
+// Saved onto the wear itself; the bartender reads it and writes back.
+async function sendCheckinNote() {
+  const box = document.getElementById('checkin-note');
+  const text = (box && box.value || '').trim();
+  const lc = S.lastCheckin;
+  if (!text || !lc) return;
+  S.noteReply = '…'; render();   // thinking
+  try { await sbPatch(`wear_log?id=eq.${lc.id}`, { note: text }); }
+  catch (e) { toast('Couldn’t save the note — but I heard you.'); }
+  const line = await ai('check_in_note', { scent: lc.scent, feeling: lc.feeling, outcome: lc.outcome, text });
+  S.noteReply = line || 'Kept. That’s the kind of detail that makes the next pour smarter.';
+  render();
+}
+
+// picking a feeling opens the choice sheet — browsing stays behind it
+function pickFeeling(id) {
+  S.feeling = id; S.passed = [];
+  S.rejecting = false; S.rejectReason = null; S.learnedLine = '';
+  S.asideReply = null; S.asideOffer = null;
+  S.sheet = { mode: 'choice' };
+  render();
+}
+function closeSheet() {
+  S.sheet = null; S.rejecting = false; S.rejectReason = null; S.learnedLine = '';
+  S.asideReply = null; S.asideOffer = null;
+  render();
+}
+
+async function chooseScent(scentId) {
+  const scent = S.shelf.find(p => p.id === scentId); if (!scent) return;
+  try {
+    const [row] = await sbPost('wear_log', { scent_id: scent.id, feeling_id: S.feeling, source: 'suggested' });
+    S.sheet = { mode: 'chosen', scent, wearId: row.id };
+    await refreshShelf();
+  } catch (e) { toast('Couldn’t write to the wear log.'); }
+  render();
+}
+
+// "actually, not this one" — quietly unpour it (both halves, if layered)
+async function undoChoose() {
+  const sh = S.sheet;
+  const ids = (sh && (sh.wearIds || (sh.wearId ? [sh.wearId] : []))) || [];
+  if (ids.length) {
+    try { await sbDelete(`wear_log?id=in.(${ids.join(',')})`); await refreshShelf(); }
+    catch (e) { toast('Couldn’t undo — it stays on the books.'); }
+  }
+  S.sheet = { mode: 'choice' };
+  render();
+}
+
+// the bow: the send-off (aware when this is a change-up, not a first dress)
+function bow() {
+  const sh = S.sheet;
+  const prior = (S.todaysWear && S.todaysWear.name !== sh.scent.name) ? S.todaysWear.name : null;
+  S.todaysWear = { id: sh.wearId, name: sh.scent.name, notes: sh.scent.notes || '', feeling_id: S.feeling };
+  S.alreadyDressed = false; S.sendoffLine = null;
+  S.screen = 'sendoff';
+  // the AI writes the send-off in its own words; template shows until it lands
+  ai('send_off', {
+    scent: sh.scent.name, notes: sh.scent.notes,
+    feeling: feelingLabel(S.feeling), prior, last_worn: null,
+  }).then(line => { if (line && S.screen === 'sendoff') { S.sendoffLine = line; render(); } });
+  S.sheet = null; S.feeling = null;
+  render();
+}
+function reopen() { S.screen = 'wardrobe'; S.feeling = null; S.sheet = null; render(); }
+
+async function pickReject(scentId, scentName, reasonId) {
+  try {
+    await sbPost('rejections', { scent_id: scentId, feeling_id: S.feeling, reason: reasonId });
+    await refreshShelf();
+    const fresh = S.shelf.find(p => p.id === scentId);
+    const copy = rejectCopy(scentName, feelingLabel(S.feeling), (fresh && fresh.not_me_count) || 0);
+    S.rejectReason = reasonId;
+    S.learnedLine = (copy.find(r => r.id === reasonId) || {}).line || '';
+    S.passed = [...S.passed, scentId];   // recommendation moves down the shelf
+  } catch (e) { toast('Couldn’t save that — the nose is still the boss, though.'); }
+  render();
+}
+function shakeItOff() { S.rejecting = false; S.rejectReason = null; S.learnedLine = ''; render(); }
+
+// free text to the bartender — the AI answers if it can; templates cover the gap.
+// The bartender knows what she's already wearing, and can suggest a layering
+// of two shelf scents — which becomes a "pour the combo" offer.
+const escRe = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+
+// scents mentioned by exact (Title Case) name in the bartender's reply,
+// in the order they appear — first mentioned is the base of a layering
+function scentsMentioned(reply) {
+  return S.shelf
+    .filter(p => new RegExp(`\\b${escRe(p.name)}\\b`).test(reply))
+    .sort((x, y) => reply.indexOf(x.name) - reply.indexOf(y.name));
+}
+
+// what's actually on her skin right now, in words the bartender can use
+function onSkin() { return S.showered ? null : S.todaysWear; }
+function canvasDesc() {
+  const parts = [];
+  const w = onSkin();
+  if (S.showered) parts.push('freshly showered — clean slate');
+  else if (w) parts.push(`wearing ${w.name}${w.notes ? ` (${w.notes})` : ''}`);
+  if (S.lotion) parts.push(`scented lotion on: ${S.lotion}`);
+  return parts.join('; ') || null;
+}
+
+// given the bartender's reply, work out what to offer as a pour
+function offerFromReply(reply) {
+  const named = scentsMentioned(reply);
+  const worn = onSkin();
+  if (named.length >= 2) {
+    const base = worn ? named.find(p => p.name === worn.name) : null;
+    if (base) return { kind: 'topup', a: base, b: named.find(p => p.name !== base.name) };
+    return { kind: 'combo', a: named[0], b: named[1] };
+  }
+  if (named.length === 1) {
+    if (worn && named[0].name !== worn.name && /layer|over|on top|add/i.test(reply)) {
+      return { kind: 'topup', a: { name: worn.name }, b: named[0] };
+    }
+    return { kind: 'single', a: named[0] };
+  }
+  return null;
+}
+
+async function sendAside() {
+  const box = document.getElementById('aside-box');
+  const text = (box && box.value || '').trim();
+  if (!text) return;
+  S.asideReply = '…'; render();   // thinking
+
+  // try the real bartender first — it knows the full state of the canvas
+  const shelfBrief = S.shelf.map(p => `${p.name} — ${p.notes} — dressed for ${(p.feeling_ids||[]).map(feelingLabel).join('/')}`).join('; ');
+  let reply = await ai('aside_reply', { feeling: feelingLabel(S.feeling), text, shelf: shelfBrief, wearing: canvasDesc() });
+
+  let offer = null;
+  if (!reply) {
+    const hit = S.shelf.find(p => text.toLowerCase().includes(p.name.toLowerCase()));
+    reply = hit
+      ? `Sounds like ${hit.name} is calling. Want me to pour it?`
+      : `Noted — “${text}.” I don’t have a full nose for that yet, but it’s written down; the more you tell me, the better I pour.`;
+    if (hit) offer = { kind: 'single', a: hit };
+  } else {
+    offer = offerFromReply(reply);
+  }
+  S.asideReply = reply;
+  S.asideOffer = offer;
+  render();
+  try { await sbPost('asides', { feeling_id: S.feeling, text, reply }); }
+  catch (e) { /* the reply already showed; losing the log is survivable */ }
+}
+
+/* ---- the counter: skin events and anytime thoughts -------------- */
+
+// a shower wipes the canvas — the wear still happened, but it's over
+async function recordShower() {
+  try { await sbPost('asides', { kind: 'shower', text: 'just showered' }); }
+  catch (e) { toast('Couldn’t note the shower — canvas is clean anyway.'); }
+  S.showered = true; S.lotion = null;    // shower takes the lotion with it
+  S.alreadyDressed = false;
+  S.counterOpen = false; S.counterOffer = null;
+  S.counterReply = 'Clean slate, then. The day starts over whenever you say it does.';
+  render();
+}
+
+async function saveLotion() {
+  const box = document.getElementById('lotion-box');
+  const text = (box && box.value || '').trim();
+  if (!text) return;
+  try { await sbPost('asides', { kind: 'lotion', text }); }
+  catch (e) { toast('Couldn’t save that — I’ll still pour around it.'); }
+  S.lotion = text;
+  S.counterOpen = false; S.counterOffer = null;
+  S.counterReply = `Noted — ${text} is on the canvas now. I’ll pour around it.`;
+  render();
+}
+
+// "something on my mind" — no feeling picked, no suggestion required
+async function sendCounterNote() {
+  const box = document.getElementById('counter-box');
+  const text = (box && box.value || '').trim();
+  if (!text) return;
+  S.counterReply = '…'; S.counterOffer = null; render();
+  const shelfBrief = S.shelf.map(p => `${p.name} — ${p.notes} — dressed for ${(p.feeling_ids||[]).map(feelingLabel).join('/')}`).join('; ');
+  let reply = await ai('counter', { text, canvas: canvasDesc(), shelf: shelfBrief });
+  let offer = null;
+  if (!reply) reply = 'Written down. The counter keeps everything, even the small stuff.';
+  else offer = offerFromReply(reply);
+  S.counterReply = reply;
+  S.counterOffer = offer;
+  S.counterOpen = false;
+  render();
+  try { await sbPost('asides', { kind: 'note', text, reply }); }
+  catch (e) { /* the reply already showed */ }
+}
+
+// adding a layer over what's already on: one new entry, tied to the base
+async function chooseTopup(bId, baseName) {
+  const b = S.shelf.find(p => p.id === bId);
+  if (!b) return;
+  try {
+    const [row] = await sbPost('wear_log', [
+      { scent_id: b.id, feeling_id: S.feeling, source: 'suggested', note: `layered over ${baseName}, already worn today` },
+    ]);
+    S.sheet = {
+      mode: 'chosen', combo: true,
+      scent: {
+        name: `${b.name} over ${baseName}`,
+        notes: `the ${baseName} stays — ${b.name} goes on with a light hand`,
+        swatch_from: b.swatch_from, swatch_to: b.swatch_to,
+      },
+      wearIds: [row.id], wearId: row.id,
+    };
+    await refreshShelf();
+  } catch (e) { toast('Couldn’t write the layer to the wear log.'); }
+  render();
+}
+
+// a layered wear: two entries in the ledger, one moment on the skin
+async function chooseCombo(aId, bId) {
+  const a = S.shelf.find(p => p.id === aId), b = S.shelf.find(p => p.id === bId);
+  if (!a || !b) return;
+  try {
+    const rows = await sbPost('wear_log', [
+      { scent_id: a.id, feeling_id: S.feeling, source: 'suggested', note: `base of a layered wear with ${b.name}` },
+      { scent_id: b.id, feeling_id: S.feeling, source: 'suggested', note: `layered over ${a.name}` },
+    ]);
+    S.sheet = {
+      mode: 'chosen', combo: true,
+      scent: {
+        name: `${b.name} over ${a.name}`,
+        notes: `a layered pour — ${a.name} first, ${b.name} with a light hand`,
+        swatch_from: b.swatch_from, swatch_to: a.swatch_to,
+      },
+      wearIds: rows.map(r => r.id), wearId: rows[rows.length - 1].id,
+    };
+    await refreshShelf();
+  } catch (e) { toast('Couldn’t write the combo to the wear log.'); }
+  render();
+}
+
+async function chase(feelingId) {
+  S.sheet = null; S.screen = 'fitting'; S.fitting = null; S.shapes = []; render();
+  try {
+    let rows = await sbGet(`fittings?feeling_id=eq.${feelingId}&status=eq.open&select=*`);
+    let fitting = rows[0];
+    if (!fitting) {
+      const spec = FITTINGS[feelingId] || FITTING_FALLBACK(feelingLabel(feelingId));
+      [fitting] = await sbPost('fittings', { feeling_id: feelingId, translate: spec.translate, directions: spec.directions });
+      await sbPost('fitting_shapes', spec.shapes.map(sh => ({
+        fitting_id: fitting.id, name: sh.name, notes: sh.notes, swatch_from: sh.from, swatch_to: sh.to,
+      })));
+    }
+    S.fitting = fitting;
+    S.shapes = await sbGet(`fitting_shapes?fitting_id=eq.${fitting.id}&select=*&order=created_at`);
+  } catch (e) { toast('Couldn’t open the fitting room.'); S.screen = 'wardrobe'; }
+  render();
+}
+
+async function tryOn(shapeId, verdict) {
+  try {
+    await sbPatch(`fitting_shapes?id=eq.${shapeId}`, { verdict, decided_at: new Date().toISOString() });
+    const sh = S.shapes.find(x => x.id === shapeId); if (sh) sh.verdict = verdict;
+  } catch (e) { toast('Couldn’t save that verdict.'); }
+  render();
+}
+
+/* ==============================================================
+   RENDER
+   ============================================================== */
+let lastScreen = null;
+function render() {
+  const app = document.getElementById('app');
+  const entering = S.screen !== lastScreen;
+  lastScreen = S.screen;
+  if (S.screen === 'door')          app.innerHTML = renderDoor();
+  else if (S.screen === 'wardrobe') app.innerHTML = renderWardrobe(entering);
+  else if (S.screen === 'sendoff')  app.innerHTML = renderSendoff();
+  else                              app.innerHTML = renderFitting(entering);
+  if (S.screen === 'door' || S.screen === 'wardrobe')
+    app.insertAdjacentHTML('beforeend', '<button class="signout" onclick="signOut()">sign out</button>');
+  document.getElementById('overlay').innerHTML = S.sheet ? renderSheet() : '';
+  if (entering) window.scrollTo(0, 0);
+}
+
+function swatchDiv(p, w, h) {
+  return `<div style="width:${w}px; height:${h}px; border-radius:8px 8px 10px 10px; flex-shrink:0;
+    background:linear-gradient(135deg,${p.swatch_from},${p.swatch_to});
+    box-shadow:inset 0 0 0 1px rgba(0,0,0,0.08), inset 0 -8px 14px rgba(0,0,0,0.12);"></div>`;
+}
+
+/* ---- SCREEN 1 — THE DOOR ------------------------------------- */
+function renderDoor() {
+  const ac = accent();
+  const cards = STYLES.map(s => {
+    const isSel = S.selected === s.id;
+    const open = !isSel ? '' : `
+      <div class="reveal" style="margin-top:14px; padding-top:14px; border-top:1px solid #E6DCCC;">
+        <div class="voice" style="font-size:16px; line-height:1.45;">${esc(s.reflection)}</div>
+        <div style="display:flex; flex-wrap:wrap; gap:7px; margin-top:13px;">
+          ${s.chips.map(c => `<span class="mono-chip">${esc(c)}</span>`).join('')}
+        </div>
+        <button class="pill-btn" style="margin-top:15px; background:${ac}; box-shadow:0 4px 12px rgba(66,86,107,0.18);"
+          onclick="event.stopPropagation(); enterCloset('${s.id}')">step into this closet →</button>
+      </div>`;
+    return `
+      <div class="card ${isSel ? 'lift' : ''}" style="${isSel ? `border-color:${ac};` : ''}" onclick="selectStyle('${s.id}')">
+        <div style="display:flex; align-items:center; gap:16px;">
+          <div style="width:54px; height:54px; border-radius:11px; flex-shrink:0; background:${s.swatch}; box-shadow:inset 0 0 0 1px rgba(0,0,0,0.07);"></div>
+          <div style="flex:1;">
+            <div class="headline" style="font-size:21px; line-height:1.1;">${esc(s.name)}</div>
+            <div style="font-size:13.5px; line-height:1.4; color:#6B6258; margin-top:4px;">${esc(s.line)}</div>
+          </div>
+          ${isSel ? `<div class="go-arrow" style="background:${ac};" onclick="event.stopPropagation(); enterCloset('${s.id}')">→</div>` : ''}
+        </div>
+        ${open}
+      </div>`;
+  }).join('');
+
+  const unsureSel = S.selected === 'unsure';
+  return `
+  <div class="screen" style="padding-top:max(74px, env(safe-area-inset-top) + 50px);">
+    <div class="brandmark">Signature</div>
+    <div class="headline" style="margin-top:22px; font-size:30px; line-height:1.16;">Style your scent like you style your clothes.</div>
+    <div class="subhead" style="margin-top:14px; font-size:14.5px; max-width:33ch;">This is your closet. Stand wherever you recognize yourself — there's no wrong way to dress.</div>
+    <div class="kicker" style="margin-top:28px;">the four ways people wear it</div>
+    <div style="margin-top:14px; display:flex; flex-direction:column; gap:12px;">${cards}</div>
+    <div onclick="selectStyle('unsure')"
+         style="margin-top:12px; padding:14px 16px; border-radius:14px; cursor:pointer; border:1px dashed #D6CBB8; transition:all .3s ease; background:${unsureSel ? '#FAF2E9' : 'transparent'};">
+      <div style="display:flex; align-items:center; justify-content:space-between; gap:10px;">
+        <div style="font-size:14px; color:#6B6258;">I don't know yet — <span style="color:#2A2620; text-decoration:underline; text-underline-offset:3px; text-decoration-color:#C9B79C;">show me around</span></div>
+        ${unsureSel ? `<div class="go-arrow" style="background:${accent()};" onclick="event.stopPropagation(); enterCloset('unsure')">→</div>` : ''}
+      </div>
+      ${unsureSel ? `<div class="reveal" style="margin-top:12px; padding-top:12px; border-top:1px solid #E6DCCC;">
+        <div class="voice" style="font-size:15px; line-height:1.45;">${UNSURE_REFLECTION}</div></div>` : ''}
+    </div>
+  </div>`;
+}
+
+/* ---- SCREEN 2 — THE WARDROBE (browsing) ----------------------- */
+function renderWardrobe(entering) {
+  const ac = accent();
+
+  let checkinBand = '';
+  if (S.checkin) {
+    const c = S.checkin;
+    const name = (c.scents || {}).name || 'that one';
+    const fl = feelingLabel(c.feeling_id);
+    const when = humanWorn(c.worn_on) || 'last time';
+    checkinBand = `
+      <div class="reveal" style="margin-top:18px; padding:15px 16px; border-radius:15px; background:#F3F0E6; border:1px solid #E1DAC8; border-left:3px solid ${ac};">
+        <div class="kicker" style="margin-bottom:8px;">before anything — how did it go?</div>
+        <div class="voice" style="font-size:16.5px; line-height:1.45;">${S.checkinAsk ? esc(S.checkinAsk) : `${when === 'yesterday' ? 'Yesterday' : esc(when)} you took ${esc(name)} out${fl ? ` for “${esc(fl)}”` : ''}. How did it wear?`}</div>
+        <div style="display:flex; flex-wrap:wrap; gap:8px; margin-top:13px;">
+          <div onclick="answerCheckin('right')" class="pill-btn" style="background:${ac}; font-size:12.5px; padding:8px 14px;">just right</div>
+          <div onclick="answerCheckin('off')" class="ghost-pill" style="padding:8px 14px;">not quite it</div>
+          <div onclick="answerCheckin('skipped')" class="ghost-pill" style="padding:8px 14px;">never put it on</div>
+        </div>
+      </div>`;
+  } else if (S.checkinLine) {
+    // after the outcome: the bartender's reaction, then a quiet opening
+    // for anything else she wants on the record
+    let noteBlock = '';
+    if (S.noteReply) {
+      noteBlock = `<div class="reveal" style="margin-top:11px; padding-top:11px; border-top:1px solid #E6DCCC;">
+        <div class="voice" style="font-size:14.5px; line-height:1.5;">${esc(S.noteReply)}</div>
+      </div>`;
+    } else if (S.noteOpen) {
+      noteBlock = `<div class="reveal" style="margin-top:12px;">
+        <textarea id="checkin-note" class="aside" placeholder="how it sat, where it went sideways, who noticed…"></textarea>
+        <div style="display:flex; justify-content:flex-end; margin-top:8px;">
+          <button class="pill-btn" style="background:${ac}; font-size:12.5px; padding:8px 16px;" onclick="sendCheckinNote()">for the record →</button>
+        </div>
+      </div>`;
+    } else if (S.lastCheckin) {
+      noteBlock = `<div onclick="S.noteOpen = true; render()"
+        style="margin-top:11px; font-size:12.5px; color:#8A7D6C; cursor:pointer; text-decoration:underline; text-underline-offset:2px; text-decoration-color:#D6CBB8;">any other thoughts? ↘</div>`;
+    }
+    checkinBand = `
+      <div class="reveal" style="margin-top:18px; padding:13px 16px; border-radius:15px; background:#F3F0E6; border:1px solid #E1DAC8;">
+        <div class="voice" style="font-size:15px; line-height:1.45;">${esc(S.checkinLine)}</div>
+        ${noteBlock}
+      </div>`;
+  }
+
+  const chips = S.feelings.map(f => {
+    const on = S.feeling === f.id && S.sheet;
+    return `<div class="chip" onclick="pickFeeling('${f.id}')"
+      style="font-size:13.5px; font-weight:${on ? 600 : 500}; cursor:pointer; padding:9px 14px; border-radius:999px;
+             background:${on ? ac : '#FBF8F2'}; color:${on ? '#FBF8F2' : '#4A4238'};
+             border:1px solid ${on ? ac : '#E1D7C6'};">${esc(f.label)}</div>`;
+  }).join('');
+
+  const usual = usualId();
+  const shelfCards = [...S.shelf].sort((a, b) => a.name.localeCompare(b.name)).map(p => {
+    const wornStr = humanWorn(p.last_worn);
+    const isOpen = S.openScent === p.id;
+    const thumb = p.photo_url
+      ? `<img class="bottle-thumb" src="${p.photo_url}" alt="" loading="lazy">`
+      : swatchDiv(p, 46, 58);
+
+    let openBlock = '';
+    if (isOpen) {
+      const hero = p.photo_url ? `<img class="bottle-hero reveal" src="${p.photo_url}" alt="${esc(p.name)}" style="margin-top:13px;">` : '';
+      const stats = `worn <span style="color:#3A352D; font-weight:600;">${p.wear_count || 0} time${(p.wear_count || 0) === 1 ? '' : 's'}</span>${wornStr ? ` · last ${wornStr}` : ''}${p.house ? ` · ${esc(p.house)}` : ''}`;
+      const lore = p.lore
+        ? `<div class="voice" style="font-size:14.5px; line-height:1.55;">${esc(p.lore)}</div>
+           <div onclick="event.stopPropagation(); tellMeAbout('${p.id}')" style="margin-top:8px; font-size:12px; color:#A99E8E; cursor:pointer; text-decoration:underline; text-underline-offset:2px; text-decoration-color:#D6CBB8;">${S.loreLoading ? 'listening…' : 'tell me again, fresh ↘'}</div>`
+        : (S.loreLoading
+          ? `<div class="voice" style="font-size:14.5px; color:#8A7D6C;">…</div>`
+          : `<div onclick="event.stopPropagation(); tellMeAbout('${p.id}')" style="font-size:13px; color:#7C5A45; cursor:pointer; text-decoration:underline; text-underline-offset:2px; text-decoration-color:#E7D7C9;">tell me about this one ↘</div>`);
+      openBlock = `
+        <div class="reveal" onclick="event.stopPropagation()" style="cursor:default;">
+          ${hero}
+          <div style="margin-top:12px; font-size:12.5px; color:#6B6258;">${stats}</div>
+          <div style="margin-top:14px; padding-top:13px; border-top:1px solid #E6DCCC;">
+            <div class="kicker" style="margin-bottom:8px;">from the bartender</div>
+            ${lore}
+          </div>
+          <div style="margin-top:14px; padding-top:13px; border-top:1px solid #E6DCCC;">
+            <div class="kicker" style="margin-bottom:8px;">your note on this bottle</div>
+            <textarea id="mynote-${p.id}" class="aside" style="min-height:52px;" placeholder="what it does on you, when it works, what it reminds you of…">${esc(p.my_note || '')}</textarea>
+            <div style="display:flex; justify-content:flex-end; margin-top:7px;">
+              <button class="pill-btn" style="background:${ac}; font-size:12px; padding:7px 14px;" onclick="keepMyNote('${p.id}')">keep →</button>
+            </div>
+          </div>
+        </div>`;
+    }
+
+    return `
+      <div class="card ${isOpen ? 'open' : ''}" onclick="toggleScent('${p.id}')" style="position:relative; ${isOpen ? `border-color:${ac};` : ''}">
+        ${!isOpen && usual && p.id === usual ? `<div style="position:absolute; top:12px; right:12px; font-family:'Spline Sans Mono', monospace; font-size:10px; letter-spacing:0.06em; text-transform:uppercase; color:#7C5A45; background:#F6EDE6; border:1px solid #E7D7C9; padding:4px 9px; border-radius:999px;">your usual</div>` : ''}
+        <div style="display:flex; gap:15px; align-items:center;">
+          ${thumb}
+          <div style="flex:1; min-width:0;">
+            <div class="headline" style="font-size:20px; line-height:1.1;">${esc(p.name)}</div>
+            <div style="font-family:'Spline Sans Mono', monospace; font-size:11.5px; color:#8A7D6C; margin-top:4px;">${esc(p.notes)}</div>
+            ${!isOpen ? `<div style="font-size:12.5px; color:#6B6258; margin-top:7px;">dressed for <span style="color:#3A352D; font-weight:600;">${(p.feeling_ids || []).map(feelingLabel).map(esc).join(', ') || '—'}</span>${wornStr ? ` · <span style="font-style:italic;">worn ${wornStr}</span>` : ''}</div>` : ''}
+          </div>
+          ${isOpen ? `<div class="go-arrow" style="background:${ac};" title="wear this" onclick="event.stopPropagation(); wearFromShelf('${p.id}')">→</div>` : ''}
+        </div>
+        ${openBlock}
+      </div>`;
+  }).join('');
+
+  return `
+  <div class="screen ${entering ? 'slide' : ''}" style="padding-top:max(66px, env(safe-area-inset-top) + 42px); padding-bottom:48px;">
+    <div style="display:flex; align-items:center; justify-content:space-between;">
+      <div class="backlink" onclick="S.screen='door'; S.feeling=null; S.sheet=null; render()">← closet</div>
+      <div style="font-size:11px; letter-spacing:0.28em; text-transform:uppercase; color:#A99E8E; font-weight:600;">${esc(PROFILE_LABELS[S.profile?.style_id] || 'your shelf')}</div>
+    </div>
+    <div class="kicker" style="margin-top:20px;">${greeting()}</div>
+    ${!S.checkin && !S.checkinLine && S.arrival === 'pending' ? `
+      <div class="reveal" style="margin-top:18px; padding:15px 16px; border-radius:15px; background:#F3F0E6; border:1px solid #E1DAC8; border-left:3px solid ${ac};">
+        <div class="voice" style="font-size:16.5px; line-height:1.45;">You're out in ${esc(S.todaysWear?.name || 'something')} today. Showing up for what's next — or coming back to tell me how it went?</div>
+        <div style="display:flex; flex-wrap:wrap; gap:8px; margin-top:13px;">
+          <div onclick="arriveDressing()" class="pill-btn" style="background:${ac}; font-size:12.5px; padding:8px 14px;">what's next →</div>
+          <div onclick="arriveReturning()" class="ghost-pill" style="padding:8px 14px;">coming back — how it went ↘</div>
+        </div>
+      </div>` : ''}
+    ${checkinBand}
+    <div class="headline" style="margin-top:${S.checkin || S.checkinLine ? '22px' : '10px'}; font-size:27px; line-height:1.15;">How do you want to feel today?</div>
+    <div class="subhead" style="margin-top:9px;">Pick a feeling like you'd pick an outfit — I'll bring you my pour, and you'll have the last word.</div>
+    <div style="margin-top:16px; display:flex; flex-wrap:wrap; gap:8px;">${chips}</div>
+    <div class="kicker" style="margin-top:26px;">or browse — ${S.shelf.length} on the shelf</div>
+    <div style="margin-top:14px; display:flex; flex-direction:column; gap:11px;">${shelfCards}</div>
+    ${renderCounter(ac)}
+    <div style="margin-top:22px; font-size:12px; line-height:1.5; color:#A99E8E; text-align:center;">The app holds the memory. You just decide who you're being.</div>
+  </div>`;
+}
+
+/* ---- the counter (bottom of the wardrobe): lean on it anytime ---- */
+function renderCounter(ac) {
+  // what's on the skin right now, said plainly
+  const canvas = canvasDesc();
+  const canvasLine = `<div style="font-size:12.5px; color:#8A7D6C; font-style:italic;">${canvas ? esc(canvas) : 'nothing on the canvas yet today'}</div>`;
+
+  let body = '';
+  if (S.counterOpen === 'note') {
+    body = `<div class="reveal" style="margin-top:11px;">
+      <textarea id="counter-box" class="aside" placeholder="whatever it is — a mood, a memory, a question, a scent you passed on the street…"></textarea>
+      <div style="display:flex; justify-content:flex-end; margin-top:8px;">
+        <button class="pill-btn" style="background:${ac}; font-size:12.5px; padding:8px 16px;" onclick="sendCounterNote()">tell the bartender →</button>
+      </div></div>`;
+  } else if (S.counterOpen === 'lotion') {
+    body = `<div class="reveal" style="margin-top:11px;">
+      <textarea id="lotion-box" class="aside" style="min-height:44px;" placeholder="which one? (coconut hibiscus, shea, the works…)"></textarea>
+      <div style="display:flex; justify-content:flex-end; margin-top:8px;">
+        <button class="pill-btn" style="background:${ac}; font-size:12.5px; padding:8px 16px;" onclick="saveLotion()">it's on →</button>
+      </div></div>`;
+  } else if (S.counterReply) {
+    let offerBtn = '';
+    const o = S.counterOffer;
+    if (o && o.kind === 'topup') offerBtn = `<button class="pill-btn" style="margin-top:10px; background:${ac}; font-size:12.5px; padding:8px 14px;" onclick="chooseTopup('${o.b.id}', '${esc(o.a.name).replace(/'/g, "\\'")}')">add ${esc(o.b.name)} over it ✓</button>`;
+    else if (o && o.kind === 'combo') offerBtn = `<button class="pill-btn" style="margin-top:10px; background:${ac}; font-size:12.5px; padding:8px 14px;" onclick="chooseCombo('${o.a.id}', '${o.b.id}')">pour the combo — ${esc(o.b.name)} over ${esc(o.a.name)} ✓</button>`;
+    else if (o) offerBtn = `<button class="pill-btn" style="margin-top:10px; background:${ac}; font-size:12.5px; padding:8px 14px;" onclick="chooseScent('${o.a.id}')">pour ${esc(o.a.name)} ✓</button>`;
+    body = `<div class="reveal" style="margin-top:11px;">
+      <div class="voice" style="font-size:14.5px; line-height:1.5;">${esc(S.counterReply)}</div>${offerBtn}
+      <div onclick="S.counterReply=null; S.counterOffer=null; render()" style="margin-top:9px; font-size:12px; color:#A99E8E; cursor:pointer;">— thanks</div>
+    </div>`;
+  }
+
+  const chips = S.counterOpen || S.counterReply ? '' : `
+    <div style="display:flex; flex-wrap:wrap; gap:8px; align-items:center; margin-top:10px;">
+      <div class="mono-chip" style="cursor:pointer;" onclick="recordShower()">just showered</div>
+      <div class="mono-chip" style="cursor:pointer;" onclick="S.counterOpen='lotion'; render()">lotion on</div>
+      <div onclick="S.counterOpen='note'; render()"
+        style="font-size:12.5px; color:#8A7D6C; cursor:pointer; text-decoration:underline; text-underline-offset:2px; text-decoration-color:#D6CBB8;">something on my mind ↘</div>
+    </div>`;
+
+  return `
+    <div style="margin-top:26px; padding:14px 16px; border-radius:15px; background:#F3F0E6; border:1px solid #E1DAC8;">
+      <div class="kicker" style="margin-bottom:7px;">the counter</div>
+      ${canvasLine}
+      ${chips}
+      ${body}
+    </div>`;
+}
+
+/* ---- the deep shelf: linger, learn, then move forward ---------- */
+
+// tap a bottle: it opens up. Tap again: it settles back. The arrow commits.
+function toggleScent(id) {
+  S.openScent = S.openScent === id ? null : id;
+  S.loreLoading = false;
+  render();
+}
+
+// the forward arrow on an open card: wear this one
+function wearFromShelf(scentId) {
+  const p = S.shelf.find(x => x.id === scentId); if (!p) return;
+  S.feeling = (p.feeling_ids || [])[0] || null;
+  S.passed = []; S.rejecting = false; S.rejectReason = null; S.learnedLine = '';
+  S.asideReply = null; S.asideOffer = null;
+  chooseScent(scentId);
+}
+
+// the learning moment: the bartender tells her about this bottle.
+// Kept on the scent so it's there instantly next time; refreshable.
+async function tellMeAbout(scentId) {
+  const p = S.shelf.find(x => x.id === scentId); if (!p) return;
+  S.loreLoading = true; render();
+  const line = await ai('about_scent', {
+    scent: p.name, house: p.house, notes: p.notes,
+    wear_count: p.wear_count || 0, last_worn: humanWorn(p.last_worn),
+    feelings: (p.feeling_ids || []).map(feelingLabel).join(', '),
+    my_note: p.my_note || null,
+  }, 30000);
+  S.loreLoading = false;
+  if (line) {
+    p.lore = line;
+    render();
+    try { await sbPatch(`scents?id=eq.${p.id}`, { lore: line }); }
+    catch (e) { /* shown already; persistence can wait for next time */ }
+  } else {
+    toast('The bartender is mid-pour — try again in a moment.');
+    render();
+  }
+}
+
+// her own words about the bottle, kept on the bottle
+async function keepMyNote(scentId) {
+  const box = document.getElementById(`mynote-${scentId}`);
+  const text = (box && box.value || '').trim();
+  const p = S.shelf.find(x => x.id === scentId); if (!p) return;
+  try {
+    await sbPatch(`scents?id=eq.${scentId}`, { my_note: text || null });
+    p.my_note = text || null;
+    toast('Kept on the bottle.');
+  } catch (e) { toast('Couldn’t save the note.'); }
+  render();
+}
+
+/* ---- arrival: showing up, or coming back? ----------------------- */
+function arriveDressing() { S.arrival = 'dismissed'; render(); }
+function arriveReturning() {
+  S.arrival = 'dismissed';
+  const t = S.todayRow; if (!t) return;
+  S.checkin = t;   // the existing check-in machinery, pointed at today
+  ai('check_in_ask', {
+    scent: (t.scents || {}).name, feeling: feelingLabel(t.feeling_id), when: 'Today',
+  }).then(line => { if (line && S.checkin) { S.checkinAsk = line; render(); } });
+  render();
+}
+
+/* ---- THE SHEET — choosing gets its own surface ----------------- */
+function renderSheet() {
+  const ac = accent();
+  const backdrop = `<div id="sheet-backdrop" onclick="closeSheet()"></div>`;
+
+  /* -- chosen: the moment, then the bow -- */
+  if (S.sheet.mode === 'chosen') {
+    const p = S.sheet.scent;
+    const fl = feelingLabel(S.feeling || (p.feeling_ids || [])[0]);
+    return backdrop + `
+    <div id="sheet" onclick="event.stopPropagation()">
+      <div class="sheet-handle"></div>
+      <div style="display:flex; flex-direction:column; align-items:center; text-align:center; padding:10px 6px 4px;">
+        ${swatchDiv(p, 74, 96)}
+        <div class="kicker" style="margin-top:16px;">today's pour</div>
+        <div class="headline" style="margin-top:6px; font-size:26px; line-height:1.1;">${esc(p.name)}</div>
+        <div style="font-family:'Spline Sans Mono', monospace; font-size:11.5px; color:#8A7D6C; margin-top:6px;">${esc(p.notes)}</div>
+        <div class="voice" style="margin-top:16px; font-size:17px; line-height:1.5; max-width:30ch;">Go be ${esc(fl || 'yourself')} — that's the whole assignment.</div>
+        <button class="pill-btn" style="margin-top:20px; background:${ac}; box-shadow:0 4px 14px rgba(66,86,107,0.22); font-size:14px; padding:12px 22px;"
+          onclick="bow()">send me off ✦</button>
+        <div onclick="undoChoose()" style="margin-top:14px; font-size:12.5px; color:#8A7D6C; cursor:pointer; text-decoration:underline; text-underline-offset:2px; text-decoration-color:#D6CBB8;">actually — not this one</div>
+      </div>
+    </div>`;
+  }
+
+  /* -- choice: my pour, two alternates, and "other" -- */
+  const feelLabel = feelingLabel(S.feeling);
+  const candidates = candidatesFor(S.feeling);
+  const rec = candidates[0] || null;
+  const alts = candidates.slice(1, 3);
+
+  let body = '';
+  if (!rec) {
+    body = `
+      <div class="voice" style="font-size:16.5px; line-height:1.5;">Nothing on your shelf is doing “${esc(feelLabel)}” ${S.passed.length ? 'today — not after those, anyway' : 'yet'}. That's not a gap to panic about — it's the next fitting.</div>
+      <div onclick="chase('${S.feeling}')" class="pill-btn" style="margin-top:16px; background:#B8845F; font-size:13px; padding:10px 16px;">help me find it →</div>`;
+  } else {
+    const wornLine = rec.last_worn ? `you haven't reached for it since ${humanWorn(rec.last_worn)}` : `it hasn't had a day out yet`;
+
+    let recActions;
+    if (!S.rejecting) {
+      recActions = `
+        <div style="display:flex; align-items:center; gap:13px; margin-top:13px; flex-wrap:wrap;">
+          <button class="pill-btn" style="background:${ac}; box-shadow:0 4px 12px rgba(66,86,107,0.18); font-size:12.5px; padding:9px 15px;"
+            onclick="event.stopPropagation(); chooseScent('${rec.id}')">pour it ✓</button>
+          <div onclick="event.stopPropagation(); S.rejecting = true; render()"
+            style="font-size:12.5px; color:#8A7D6C; cursor:pointer; text-decoration:underline; text-underline-offset:2px; text-decoration-color:#D6CBB8;">not feeling it ↘</div>
+        </div>`;
+    } else if (!S.rejectReason) {
+      const opts = rejectCopy(rec.name, feelLabel, rec.not_me_count || 0).map(r =>
+        `<div onclick="event.stopPropagation(); pickReject('${rec.id}', '${esc(rec.name).replace(/'/g, "\\'")}', '${r.id}')"
+          style="font-family:'Spline Sans Mono', monospace; font-size:11.5px; color:#4A4238; background:#FBF8F2; border:1px solid #E1D7C6; padding:6px 11px; border-radius:999px; cursor:pointer;">${esc(r.label)}</div>`).join('');
+      recActions = `
+        <div class="reveal" style="margin-top:13px;">
+          <div style="font-size:12.5px; color:#6B6258; margin-bottom:9px;">The nose is the boss. What's off?</div>
+          <div style="display:flex; flex-wrap:wrap; gap:7px;">${opts}</div>
+        </div>`;
+    } else {
+      recActions = `<div class="reveal" style="margin-top:13px; font-size:13px; line-height:1.5; color:#3A352D;">${esc(S.learnedLine)}</div>`;
+    }
+
+    const altCards = alts.map(p => `
+      <div class="card" onclick="event.stopPropagation(); chooseScent('${p.id}')" style="padding:13px 14px;">
+        <div style="display:flex; gap:13px; align-items:center;">
+          ${swatchDiv(p, 38, 48)}
+          <div style="flex:1; min-width:0;">
+            <div class="headline" style="font-size:17.5px; line-height:1.1;">${esc(p.name)}</div>
+            <div style="font-family:'Spline Sans Mono', monospace; font-size:10.5px; color:#8A7D6C; margin-top:3px;">${esc(p.notes)}</div>
+          </div>
+          <div style="color:#A99E8E; font-size:15px;">→</div>
+        </div>
+      </div>`).join('');
+
+    let offerBtn = '';
+    if (S.asideOffer && S.asideOffer.kind === 'topup') {
+      offerBtn = `<button class="pill-btn" style="margin-top:11px; background:${ac}; font-size:12.5px; padding:8px 14px;"
+        onclick="event.stopPropagation(); chooseTopup('${S.asideOffer.b.id}', '${esc(S.asideOffer.a.name).replace(/'/g, "\\'")}')">add ${esc(S.asideOffer.b.name)} over it ✓</button>`;
+    } else if (S.asideOffer && S.asideOffer.kind === 'combo') {
+      offerBtn = `<button class="pill-btn" style="margin-top:11px; background:${ac}; font-size:12.5px; padding:8px 14px;"
+        onclick="event.stopPropagation(); chooseCombo('${S.asideOffer.a.id}', '${S.asideOffer.b.id}')">pour the combo — ${esc(S.asideOffer.b.name)} over ${esc(S.asideOffer.a.name)} ✓</button>`;
+    } else if (S.asideOffer) {
+      offerBtn = `<button class="pill-btn" style="margin-top:11px; background:${ac}; font-size:12.5px; padding:8px 14px;"
+        onclick="event.stopPropagation(); chooseScent('${S.asideOffer.a.id}')">pour ${esc(S.asideOffer.a.name)} ✓</button>`;
+    }
+    const asideBlock = S.asideReply ? `
+      <div class="reveal" style="margin-top:12px;">
+        <div class="voice" style="font-size:15px; line-height:1.5;">${esc(S.asideReply)}</div>
+        ${offerBtn}
+      </div>` : `
+      <div style="margin-top:10px;">
+        <textarea id="aside-box" class="aside" placeholder="tell me what you're actually in the mood for…" onclick="event.stopPropagation()"></textarea>
+        <div style="display:flex; justify-content:flex-end; margin-top:8px;">
+          <button class="pill-btn" style="background:${ac}; font-size:12.5px; padding:8px 16px;" onclick="event.stopPropagation(); sendAside()">tell the bartender →</button>
+        </div>
+      </div>`;
+
+    body = `
+      <div class="voice" style="font-size:16.5px; line-height:1.5;">“${esc(feelLabel)}” today. I'd pour <span style="font-style:normal; font-weight:600;">${esc(rec.name)}</span> — ${wornLine}.</div>
+
+      <div class="card lift" style="margin-top:14px; border-color:${ac}; cursor:default;">
+        <div style="display:flex; gap:14px; align-items:center;">
+          ${swatchDiv(rec, 46, 58)}
+          <div style="flex:1; min-width:0;">
+            <div class="headline" style="font-size:20px; line-height:1.1;">${esc(rec.name)}</div>
+            <div style="font-family:'Spline Sans Mono', monospace; font-size:11px; color:#8A7D6C; margin-top:4px;">${esc(rec.notes)}</div>
+          </div>
+        </div>
+        ${recActions}
+      </div>
+
+      ${alts.length ? `<div class="kicker" style="margin-top:18px;">or, if the nose says otherwise</div>
+      <div style="margin-top:10px; display:flex; flex-direction:column; gap:9px;">${altCards}</div>` : ''}
+
+      <div class="kicker" style="margin-top:18px;">other</div>
+      ${asideBlock}`;
+  }
+
+  return backdrop + `
+  <div id="sheet" onclick="event.stopPropagation()">
+    <div class="sheet-handle" onclick="closeSheet()"></div>
+    <div style="display:flex; align-items:center; justify-content:space-between;">
+      <div class="kicker">dressing for “${esc(feelLabel)}”</div>
+      <div onclick="closeSheet()" style="font-size:12.5px; color:#8A7D6C; cursor:pointer;">back to the shelf ↓</div>
+    </div>
+    <div style="margin-top:14px;">${body}</div>
+  </div>`;
+}
+
+/* ---- SCREEN — THE SEND-OFF: go be somebody ---------------------- */
+function renderSendoff() {
+  const ac = accent();
+  const w = S.todaysWear || {};
+  const fl = feelingLabel(w.feeling_id);
+  // template line until (or unless) the AI's own words arrive
+  const line = S.sendoffLine || (S.alreadyDressed
+    ? `You're already out the door in ${w.name || 'your pick'}${fl ? `, dressed for “${fl}”` : ''}. Good.`
+    : `${w.name || 'Your pick'} suits where you're headed${fl ? ` — “${fl}” looks right on you today` : ''}. Wear it well.`);
+  return `
+  <div class="screen" style="display:flex; flex-direction:column; align-items:center; justify-content:center; text-align:center; padding-bottom:80px;">
+    <div class="brandmark">Signature</div>
+    <div class="kicker reveal" style="margin-top:26px;">the send-off</div>
+    <div class="headline reveal" style="margin-top:10px; font-size:28px; line-height:1.2; max-width:22ch;">Go — you're dressed.</div>
+    <div class="voice reveal" style="margin-top:16px; font-size:17px; line-height:1.55; max-width:30ch;">${esc(line)}</div>
+    <div class="reveal" style="margin-top:18px; font-size:13px; color:#8A7D6C;">I'll ask how it went when you're back. <span style="color:${ac};">✦</span></div>
+    <div onclick="reopen()" style="margin-top:44px; font-size:12.5px; color:#8A7D6C; cursor:pointer; text-decoration:underline; text-underline-offset:3px; text-decoration-color:#D6CBB8;">back to the wardrobe — plans changed</div>
+  </div>`;
+}
+
+/* ---- SCREEN — THE FITTING -------------------------------------- */
+function renderFitting(entering) {
+  const ac = accent();
+  const f = S.fitting;
+  if (!f) {
+    return `<div class="screen"><div class="backlink" onclick="S.screen='wardrobe'; render()">← wardrobe</div>
+      <div class="breath" style="margin-top:40vh; text-align:center;">setting up the fitting room…</div></div>`;
+  }
+  const label = feelingLabel(f.feeling_id);
+  const dirs = (f.directions || []).map(d => `<span class="mono-chip">${esc(d)}</span>`).join('');
+  const shapeCards = S.shapes.map(sh => {
+    const v = sh.verdict;
+    const buttons = !v ? `
+      <div style="display:flex; gap:8px; margin-top:13px;">
+        <div onclick="tryOn('${sh.id}', 'in')" style="flex:1; text-align:center; font-size:12.5px; font-weight:600; color:#FBF8F2; background:${ac}; padding:9px; border-radius:999px; cursor:pointer;">sounds like me</div>
+        <div onclick="tryOn('${sh.id}', 'out')" style="flex:1; text-align:center; font-size:12.5px; color:#6B6258; background:#FBF8F2; border:1px solid #E1D7C6; padding:9px; border-radius:999px; cursor:pointer;">not me</div>
+      </div>` : `
+      <div class="reveal" style="margin-top:12px; font-size:12.5px; color:#3A352D;">
+        ${v === 'in' ? '✓ On the tester list. You’ll judge it on skin — not here.' : 'Good — that’s narrowing, not failing. One less shape to wonder about.'}
+      </div>`;
+    return `
+      <div class="card ${v === 'in' ? 'lift' : ''}" style="cursor:default; ${v === 'in' ? `border-color:${ac};` : ''}">
+        <div style="display:flex; gap:14px; align-items:center;">
+          <div style="width:42px; height:54px; border-radius:8px 8px 10px 10px; flex-shrink:0;
+                      background:linear-gradient(135deg,${sh.swatch_from},${sh.swatch_to});
+                      box-shadow:inset 0 0 0 1px rgba(0,0,0,0.06), inset 0 -7px 12px rgba(0,0,0,0.10);"></div>
+          <div style="flex:1; min-width:0;">
+            <div class="headline" style="font-size:19px; line-height:1.1;">${esc(sh.name)}</div>
+            <div style="font-family:'Spline Sans Mono', monospace; font-size:11px; color:#8A7D6C; margin-top:4px;">${esc(sh.notes)}</div>
+          </div>
+        </div>
+        ${buttons}
+      </div>`;
+  }).join('');
+
+  const anyIn = S.shapes.some(sh => sh.verdict === 'in');
+  const footer = anyIn
+    ? 'These leave as testers — never a full bottle. You decide on skin, not on a screen.'
+    : 'Nothing gets bought here. When something sounds like you, it goes out as a tester first.';
+
+  return `
+  <div class="screen ${entering ? 'slide' : ''}" style="padding-top:max(66px, env(safe-area-inset-top) + 42px); padding-bottom:48px;">
+    <div style="display:flex; align-items:center; justify-content:space-between;">
+      <div class="backlink" onclick="S.screen='wardrobe'; render()">← wardrobe</div>
+      <div style="font-size:11px; letter-spacing:0.28em; text-transform:uppercase; color:#A99E8E; font-weight:600;">a fitting</div>
+    </div>
+    <div class="headline" style="margin-top:20px; font-size:27px; line-height:1.15;">Chasing <span style="font-style:italic;">${esc(label)}</span>.</div>
+    <div class="subhead" style="margin-top:9px;">This is a fitting, not a checkout. Nothing to buy — we're finding the shape first.</div>
+    <div style="margin-top:18px; padding:15px 16px; border-radius:15px; background:#F3F0E6; border:1px solid #E1DAC8;">
+      <div class="kicker" style="margin-bottom:8px;">what it tends to mean, for you</div>
+      <div class="voice" style="font-size:16px; line-height:1.45;">${esc(f.translate || '')}</div>
+      <div style="display:flex; flex-wrap:wrap; gap:7px; margin-top:12px;">${dirs}</div>
+    </div>
+    <div class="kicker" style="margin-top:22px;">two shapes to try on skin</div>
+    <div style="margin-top:13px; display:flex; flex-direction:column; gap:11px;">${shapeCards}</div>
+    <div style="margin-top:22px; font-size:12px; line-height:1.55; color:#8A7D6C; text-align:center;">${footer}</div>
+  </div>`;
+}
+
+/* ==============================================================
+   BOOT
+   ============================================================== */
+/* ---- THE GATE — signing in ----------------------------------- */
+const GATE = {
+  in:     { title: 'Your closet is waiting.', sub: 'Sign in to open it.', btn: 'open my closet', pw: true },
+  up:     { title: 'A closet of your own.', sub: 'Make an account — just an email and a password you’ll remember.', btn: 'make my closet', pw: true },
+  forgot: { title: 'Lost the key?', sub: 'I’ll email you a link to choose a new password.', btn: 'send the link', pw: false },
+  reset:  { title: 'Choose a new password.', sub: 'Then you’re back in.', btn: 'save and come in', pw: true, noEmail: true },
+  sent:   { title: 'Check your email.', sub: '', btn: '', pw: false, noEmail: true },
+};
+function showGate(mode, msg = '') {
+  const g = GATE[mode];
+  document.getElementById('overlay').innerHTML = '';
+  document.getElementById('app').innerHTML = `
+  <div class="screen" style="padding-top:max(96px, env(safe-area-inset-top) + 70px);">
+    <div class="brandmark">Signature</div>
+    <div class="headline" style="margin-top:22px; font-size:30px; line-height:1.16;">${g.title}</div>
+    <div class="subhead" style="margin-top:12px; font-size:14.5px; max-width:32ch;">${g.sub}</div>
+    ${g.btn ? `<form id="gate" style="margin-top:28px; display:flex; flex-direction:column; gap:12px;" onsubmit="event.preventDefault(); gateGo('${mode}')">
+      ${g.noEmail ? '' : `<input class="gate-in" id="g-email" type="email" autocomplete="email" inputmode="email" placeholder="email" required>`}
+      ${g.pw ? `<input class="gate-in" id="g-pw" type="password" minlength="8" placeholder="${mode === 'in' ? 'password' : 'password (8 or more characters)'}" autocomplete="${mode === 'in' ? 'current-password' : 'new-password'}" required>` : ''}
+      <button class="pill-btn" id="g-btn" type="submit" style="justify-content:center; padding:13px 16px; font-size:14.5px; background:#42566B; box-shadow:0 4px 12px rgba(66,86,107,0.18);">${g.btn}</button>
+    </form>` : ''}
+    <div class="gate-msg" id="g-msg" style="margin-top:16px;">${esc(msg)}</div>
+    <div style="margin-top:22px; display:flex; flex-direction:column; gap:14px; align-items:flex-start;">
+      ${mode === 'in' ? `<button class="gate-link" onclick="showGate('up')">first time here? make an account</button>
+                         <button class="gate-link" onclick="showGate('forgot')">forgot your password?</button>`
+                      : mode === 'reset' ? '' : `<button class="gate-link" onclick="showGate('in')">← back to sign in</button>`}
+    </div>
+  </div>`;
+  const first = document.querySelector('#gate input');
+  if (first && matchMedia('(hover: hover)').matches) first.focus();
+}
+async function gateGo(mode) {
+  const email = (document.getElementById('g-email') || {}).value;
+  const pw = (document.getElementById('g-pw') || {}).value;
+  const btn = document.getElementById('g-btn'), msg = document.getElementById('g-msg');
+  btn.disabled = true; btn.style.opacity = .6; msg.textContent = '';
+  const fail = (t) => { btn.disabled = false; btn.style.opacity = 1; msg.textContent = t; };
+  try {
+    if (mode === 'in') {
+      const { error } = await auth.signInWithPassword({ email, password: pw });
+      if (error) return fail(/confirm/i.test(error.message)
+        ? 'That email isn’t confirmed yet — tap the link I sent, then come back.'
+        : 'That email and password don’t match. Try again?');
+      return start();
+    }
+    if (mode === 'up') {
+      const { data, error } = await auth.signUp({ email, password: pw, options: { emailRedirectTo: HOME } });
+      if (error) return fail(error.message);
+      if (data.session) return start();
+      GATE.sent.sub = `I sent a link to ${email}. Tap it to confirm, then come back here and sign in.`;
+      return showGate('sent');
+    }
+    if (mode === 'forgot') {
+      const { error } = await auth.resetPasswordForEmail(email, { redirectTo: HOME });
+      if (error) return fail(error.message);
+      GATE.sent.sub = `If ${email} has a closet here, a link to choose a new password is on its way.`;
+      return showGate('sent');
+    }
+    if (mode === 'reset') {
+      const { error } = await auth.updateUser({ password: pw });
+      if (error) return fail(error.message);
+      history.replaceState(null, '', HOME);
+      return start();
+    }
+  } catch (e) { fail('Couldn’t reach the closet — check your connection and try again.'); }
+}
+async function signOut() {
+  await auth.signOut();
+  S.sheet = null;
+  showGate('in', 'Signed out. See you soon.');
+}
+
+/* ==============================================================
+   BOOT
+   ============================================================== */
+async function start() {
+  document.getElementById('app').innerHTML =
+    '<div id="loading"><div class="brandmark">Signature</div><div class="breath">opening the closet…</div></div>';
+  try {
+    await loadAll();
+    render();
+  } catch (e) {
+    if (e.message === 'signed out') return;
+    document.getElementById('loading').innerHTML =
+      `<div class="brandmark">Signature</div>
+       <div class="breath">The closet door is stuck — couldn’t reach the shelf.</div>
+       <div style="font-size:12px; color:#A99E8E; max-width:30ch; text-align:center;">${esc(e.message)}</div>`;
+  }
+}
+(async () => {
+  const { data } = await auth.getSession();
+  if (data.session && RECOVERY) return showGate('reset');
+  if (data.session) return start();
+  showGate('in');
+})();
+</script>
+</body>
+</html>
