@@ -323,6 +323,9 @@ const S = {
   todayRow: null,            // today's raw wear row, for the coming-back check-in
   sendoffLine: null,         // AI send-off line, when it arrives
   fitting: null, shapes: [],
+  finds: [],                 // Codex's photo review: bottles waiting to be sorted
+  sortPick: null,            // {id, feelings:[]} while choosing feelings for a 'have it'
+  sortUnsure: false,         // second pass over the not-sures
 };
 
 function daysAgo(dateStr) {
@@ -360,6 +363,12 @@ function usualId() {
   return worn[0].id;
 }
 
+// What the bartender sees of the shelf: exact names, house, format
+// (oil / mist / solid / sample matters), notes, and the feelings it's dressed for.
+function shelfBriefText() {
+  return S.shelf.map(p => `${p.name}${p.house ? ` by ${p.house}` : ''}${p.format ? ` [${p.format}${p.status === 'tester' ? ', sample' : ''}]` : (p.status === 'tester' ? ' [sample]' : '')} — ${p.notes || 'notes unknown'} — dressed for ${(p.feeling_ids||[]).map(feelingLabel).join('/') || 'nothing yet'}${p.not_me_count ? ` — she has passed on it ${p.not_me_count}×` : ''}`).join('; ');
+}
+
 /* ==============================================================
    LOAD
    ============================================================== */
@@ -367,14 +376,16 @@ async function loadAll() {
   const today = new Date(); today.setHours(0,0,0,0);
   const iso = today.toISOString().slice(0, 10);
   const since = new Date(Date.now() - 18 * 3600 * 1000).toISOString();   // canvas events are about recency
-  const [profiles, feelings, shelf, pending, todays, skin] = await Promise.all([
+  const [profiles, feelings, shelf, pending, todays, skin, finds] = await Promise.all([
     sbGet('profile?select=*&limit=1'),
     sbGet('feelings?select=*&order=sort_order'),
     sbGet('shelf?select=*'),
     sbGet(`wear_log?select=*,scents(name)&outcome=is.null&worn_on=lt.${iso}&order=worn_on.desc,created_at.desc&limit=1`),
     sbGet(`wear_log?select=*,scents(name,notes)&worn_on=eq.${iso}&order=created_at.desc&limit=1`),
     sbGet(`asides?select=kind,text,created_at&kind=in.(shower,lotion)&created_at=gte.${since}&order=created_at.asc`),
+    sbGet('finds?select=*&order=key').catch(() => []),
   ]);
+  S.finds = finds;
   S.profile = profiles[0] || null;
   S.feelings = feelings;
   S.shelf = shelf;
@@ -571,7 +582,7 @@ async function sendAside() {
   S.asideReply = '…'; render();   // thinking
 
   // try the real bartender first — it knows the full state of the canvas
-  const shelfBrief = S.shelf.map(p => `${p.name} — ${p.notes} — dressed for ${(p.feeling_ids||[]).map(feelingLabel).join('/')}`).join('; ');
+  const shelfBrief = shelfBriefText();
   let reply = await ai('aside_reply', { feeling: feelingLabel(S.feeling), text, shelf: shelfBrief, wearing: canvasDesc() });
 
   let offer = null;
@@ -622,7 +633,7 @@ async function sendCounterNote() {
   const text = (box && box.value || '').trim();
   if (!text) return;
   S.counterReply = '…'; S.counterOffer = null; render();
-  const shelfBrief = S.shelf.map(p => `${p.name} — ${p.notes} — dressed for ${(p.feeling_ids||[]).map(feelingLabel).join('/')}`).join('; ');
+  const shelfBrief = shelfBriefText();
   let reply = await ai('counter', { text, canvas: canvasDesc(), shelf: shelfBrief });
   let offer = null;
   if (!reply) reply = 'Written down. The counter keeps everything, even the small stuff.';
@@ -717,6 +728,7 @@ function render() {
   if (S.screen === 'door')          app.innerHTML = renderDoor();
   else if (S.screen === 'wardrobe') app.innerHTML = renderWardrobe(entering);
   else if (S.screen === 'sendoff')  app.innerHTML = renderSendoff();
+  else if (S.screen === 'sort')     app.innerHTML = renderSort(entering);
   else                              app.innerHTML = renderFitting(entering);
   if (S.screen === 'door' || S.screen === 'wardrobe')
     app.insertAdjacentHTML('beforeend', '<button class="signout" onclick="signOut()">sign out</button>');
@@ -903,6 +915,7 @@ function renderWardrobe(entering) {
     <div class="headline" style="margin-top:${S.checkin || S.checkinLine ? '22px' : '10px'}; font-size:27px; line-height:1.15;">How do you want to feel today?</div>
     <div class="subhead" style="margin-top:9px;">Pick a feeling like you'd pick an outfit — I'll bring you my pour, and you'll have the last word.</div>
     <div style="margin-top:16px; display:flex; flex-wrap:wrap; gap:8px;">${chips}</div>
+    ${sortInvite(ac)}
     <div class="kicker" style="margin-top:26px;">or browse — ${S.shelf.length} on the shelf</div>
     <div style="margin-top:14px; display:flex; flex-direction:column; gap:11px;">${shelfCards}</div>
     ${renderCounter(ac)}
@@ -982,7 +995,7 @@ async function tellMeAbout(scentId) {
   const p = S.shelf.find(x => x.id === scentId); if (!p) return;
   S.loreLoading = true; render();
   const line = await ai('about_scent', {
-    scent: p.name, house: p.house, notes: p.notes,
+    scent: p.name, house: p.house, notes: p.notes, format: p.format || null,
     wear_count: p.wear_count || 0, last_worn: humanWorn(p.last_worn),
     feelings: (p.feeling_ids || []).map(feelingLabel).join(', '),
     my_note: p.my_note || null,
@@ -1169,6 +1182,137 @@ function renderSendoff() {
     <div class="voice reveal" style="margin-top:16px; font-size:17px; line-height:1.55; max-width:30ch;">${esc(line)}</div>
     <div class="reveal" style="margin-top:18px; font-size:13px; color:#8A7D6C;">I'll ask how it went when you're back. <span style="color:${ac};">✦</span></div>
     <div onclick="reopen()" style="margin-top:44px; font-size:12.5px; color:#8A7D6C; cursor:pointer; text-decoration:underline; text-underline-offset:3px; text-decoration-color:#D6CBB8;">back to the wardrobe — plans changed</div>
+  </div>`;
+}
+
+
+/* ---- SCREEN — SORTING THE FINDS ---------------------------------
+   Codex went through her photos and found bottles that aren't on the
+   shelf yet. Nothing goes on the shelf until she says she has it. */
+const normName = (x) => String(x || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^a-z0-9]/g, '');
+function sortQueue() {
+  const want = S.sortUnsure ? 'unsure' : 'pending';
+  return S.finds
+    .filter(f => f.grp !== 'unresolved' && f.decision === want)
+    .sort((a, b) => (a.older_evidence_only - b.older_evidence_only) || ((a.grp === 'sample') - (b.grp === 'sample')) || a.key.localeCompare(b.key));
+}
+function sortInvite(ac) {
+  const pending = S.finds.filter(f => f.grp !== 'unresolved' && f.decision === 'pending').length;
+  const unsure = S.finds.filter(f => f.grp !== 'unresolved' && f.decision === 'unsure').length;
+  if (pending) return `
+    <div class="card reveal" style="margin-top:22px; border-left:3px solid ${ac};" onclick="openSort(false)">
+      <div class="kicker">found in your photos</div>
+      <div class="headline" style="font-size:19px; line-height:1.25; margin-top:6px;">${pending} more bottle${pending > 1 ? 's' : ''} might be in your cabinet.</div>
+      <div style="font-size:13px; color:#6B6258; margin-top:6px; line-height:1.45;">Codex spotted them in your pictures. Tell me which you still have — <span style="color:${ac}; font-weight:600;">sort them →</span></div>
+    </div>`;
+  if (unsure) return `<div onclick="openSort(true)" style="margin-top:20px; font-size:12.5px; color:#8A7D6C; cursor:pointer; text-decoration:underline; text-underline-offset:3px; text-decoration-color:#D6CBB8;">${unsure} not-sure${unsure > 1 ? 's' : ''} from your photos — check them at the cabinet ↘</div>`;
+  return '';
+}
+function openSort(unsure) { S.screen = 'sort'; S.sortUnsure = !!unsure; S.sortPick = null; render(); }
+async function decideFind(id, decision) {
+  if (decision === 'have') { S.sortPick = { id, feelings: [] }; render(); return; }
+  const f = S.finds.find(x => x.id === id); if (!f) return;
+  try {
+    await sbPatch(`finds?id=eq.${id}`, { decision, decided_at: new Date().toISOString() });
+    f.decision = decision; render();
+  } catch (e) { toast('Couldn’t save that — try again.'); }
+}
+function toggleFindFeeling(fid) {
+  const fs = S.sortPick.feelings;
+  S.sortPick.feelings = fs.includes(fid) ? fs.filter(x => x !== fid) : [...fs, fid];
+  render();
+}
+async function shelveFind() {
+  const pick = S.sortPick; const f = S.finds.find(x => x.id === pick.id); if (!f || pick.busy) return;
+  pick.busy = true; render();
+  try {
+    // never duplicate or overwrite: if this house + name is already hers, just link it
+    const all = await sbGet('scents?select=id,house,name');
+    const match = all.find(x => normName(x.house) === normName(f.house) && normName(x.name) === normName(f.name));
+    let scentId;
+    if (match) scentId = match.id;
+    else {
+      const [row] = await sbPost('scents', {
+        house: f.house, name: f.name, notes: f.notes || '', format: f.format,
+        status: f.grp === 'sample' ? 'tester' : 'shelf',
+      });
+      scentId = row.id;
+    }
+    const have = match ? (await sbGet(`scent_feelings?select=feeling_id&scent_id=eq.${scentId}`)).map(r => r.feeling_id) : [];
+    const add = pick.feelings.filter(x => !have.includes(x)).map(feeling_id => ({ scent_id: scentId, feeling_id }));
+    if (add.length) await sbPost('scent_feelings', add);
+    await sbPatch(`finds?id=eq.${f.id}`, { decision: 'have', scent_id: scentId, decided_at: new Date().toISOString() });
+    f.decision = 'have'; f.scent_id = scentId;
+    S.sortPick = null;
+    await refreshShelf();
+    toast(match ? `${f.name} was already on your shelf — linked it.` : `${f.name} is on your ${f.grp === 'sample' ? 'sample shelf' : 'shelf'}.`);
+    render();
+  } catch (e) { pick.busy = false; toast('Couldn’t shelve that — try again.'); render(); }
+}
+function renderSort(entering) {
+  const ac = accent();
+  const q = sortQueue();
+  const back = `<div class="backlink" onclick="S.screen='wardrobe'; S.sortPick=null; render()">← wardrobe</div>`;
+  const done = S.finds.filter(f => f.grp !== 'unresolved');
+  const count = (d) => done.filter(f => f.decision === d).length;
+  if (!q.length) {
+    const mysteries = S.finds.filter(f => f.grp === 'unresolved' && f.decision === 'pending');
+    const unsure = count('unsure');
+    return `
+    <div class="screen ${entering ? 'slide' : ''}" style="padding-top:max(66px, env(safe-area-inset-top) + 42px); padding-bottom:48px;">
+      ${back}
+      <div class="headline reveal" style="margin-top:22px; font-size:28px; line-height:1.18;">All sorted.</div>
+      <div class="voice reveal" style="margin-top:12px; font-size:16.5px; line-height:1.5;">${count('have')} on the shelf, ${count('gone')} gone${unsure ? `, ${unsure} not sure` : ''}.</div>
+      ${unsure && !S.sortUnsure ? `<button class="ghost-pill" style="margin-top:16px;" onclick="openSort(true)">go through the not-sures again</button>` : ''}
+      ${mysteries.length ? `
+        <div class="kicker" style="margin-top:32px;">mysteries — next time you're at the cabinet</div>
+        <div class="subhead" style="margin-top:8px;">Codex couldn't read these labels. Tell me what they say and I'll add them.</div>
+        <div style="margin-top:12px; display:flex; flex-direction:column; gap:9px;">
+          ${mysteries.map(m => `<div style="padding:12px 14px; border-radius:13px; background:#FBF8F2; border:1px solid #E7DECF;">
+            <div style="font-size:14px; font-weight:600; color:#3A352D;">${esc([m.house, m.name].filter(Boolean).join(' — ') || m.format)}</div>
+            ${m.house || m.name ? `<div style="font-size:12px; color:#8A7D6C; margin-top:2px;">${esc(m.format || '')}</div>` : ''}
+            ${m.detail ? `<div class="voice" style="font-size:14px; line-height:1.45; margin-top:5px;">${esc(m.detail)}</div>` : ''}
+          </div>`).join('')}
+        </div>` : ''}
+    </div>`;
+  }
+  const f = q[0];
+  const picking = S.sortPick && S.sortPick.id === f.id;
+  const fresh = S.sortShown !== f.id; S.sortShown = f.id;   // fade in a new bottle, not every tap
+  const fchips = S.feelings.map(fe => {
+    const on = picking && S.sortPick.feelings.includes(fe.id);
+    return `<div class="chip" onclick="toggleFindFeeling('${fe.id}')" style="font-size:13.5px; font-weight:${on ? 600 : 500}; cursor:pointer; padding:9px 14px; border-radius:999px;
+      background:${on ? ac : '#FBF8F2'}; color:${on ? '#FBF8F2' : '#4A4238'}; border:1px solid ${on ? ac : '#E1D7C6'};">${esc(fe.label)}</div>`;
+  }).join('');
+  const actions = picking ? `
+      <div class="reveal" style="margin-top:18px; padding-top:16px; border-top:1px solid #E6DCCC;">
+        <div class="kicker">what does it dress you for?</div>
+        <div style="font-size:12.5px; color:#8A7D6C; margin-top:5px; line-height:1.45;">Pick any that fit. If you don't know yet, leave them — you'll still find it when you browse.</div>
+        <div style="margin-top:11px; display:flex; flex-wrap:wrap; gap:8px;">${fchips}</div>
+        <div style="display:flex; gap:9px; margin-top:16px; flex-wrap:wrap;">
+          <button class="pill-btn" style="background:${ac};${S.sortPick.busy ? ' opacity:.6;' : ''}" onclick="shelveFind()">${S.sortPick.busy ? 'shelving…' : `put it on the ${f.grp === 'sample' ? 'sample shelf' : 'shelf'} →`}</button>
+          <button class="ghost-pill" onclick="S.sortPick=null; render()">back</button>
+        </div>
+      </div>` : `
+      <div style="display:flex; gap:9px; margin-top:18px; flex-wrap:wrap;">
+        <button class="pill-btn" style="background:${ac};" onclick="decideFind('${f.id}','have')">have it</button>
+        <button class="ghost-pill" onclick="decideFind('${f.id}','gone')">gone</button>
+        ${S.sortUnsure ? '' : `<button class="ghost-pill" onclick="decideFind('${f.id}','unsure')">not sure</button>`}
+      </div>`;
+  return `
+  <div class="screen ${entering ? 'slide' : ''}" style="padding-top:max(66px, env(safe-area-inset-top) + 42px); padding-bottom:48px;">
+    ${back}
+    <div class="kicker" style="margin-top:22px;">${S.sortUnsure ? 'the not-sures' : 'found in your photos'} · ${q.length} to go</div>
+    <div class="subhead" style="margin-top:6px;">Still in your cabinet? Nothing goes on the shelf unless you say so.</div>
+    <div class="card open ${fresh ? 'reveal' : ''}" style="margin-top:16px; cursor:default;">
+      <div class="kicker">${esc(f.house || '')}${f.grp === 'sample' ? ' · sample' : ''}</div>
+      <div class="headline" style="font-size:25px; line-height:1.15; margin-top:6px;">${esc(f.name || '')}</div>
+      ${f.format ? `<div style="margin-top:10px;"><span class="mono-chip">${esc(f.format)}</span></div>` : ''}
+      <div style="font-size:13.5px; color:#6B6258; margin-top:11px; line-height:1.45;">${f.notes ? esc(f.notes) : '<span style="font-style:italic;">notes unknown</span>'}</div>
+      ${f.detail ? `<div class="voice" style="font-size:14.5px; line-height:1.45; margin-top:10px;">Codex: ${esc(f.detail)}</div>` : ''}
+      ${f.older_evidence_only && !f.detail ? `<div class="voice" style="font-size:14.5px; margin-top:10px;">Only seen in an older photo.</div>` : ''}
+      ${actions}
+    </div>
   </div>`;
 }
 
