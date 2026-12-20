@@ -326,6 +326,7 @@ const S = {
   finds: [],                 // Codex's photo review: bottles waiting to be sorted
   sortPick: null,            // {id, feelings:[]} while choosing feelings for a 'have it'
   sortUnsure: false,         // second pass over the not-sures
+  funk: null,                // "I hate all my clothes": {turns, offer, tried, busy, history, typing}
 };
 
 function daysAgo(dateStr) {
@@ -915,12 +916,107 @@ function renderWardrobe(entering) {
     <div class="headline" style="margin-top:${S.checkin || S.checkinLine ? '22px' : '10px'}; font-size:27px; line-height:1.15;">How do you want to feel today?</div>
     <div class="subhead" style="margin-top:9px;">Pick a feeling like you'd pick an outfit — I'll bring you my pour, and you'll have the last word.</div>
     <div style="margin-top:16px; display:flex; flex-wrap:wrap; gap:8px;">${chips}</div>
+    ${renderFunk(ac)}
     ${sortInvite(ac)}
     <div class="kicker" style="margin-top:26px;">or browse — ${S.shelf.length} on the shelf</div>
     <div style="margin-top:14px; display:flex; flex-direction:column; gap:11px;">${shelfCards}</div>
     ${renderCounter(ac)}
     <div style="margin-top:22px; font-size:12px; line-height:1.5; color:#A99E8E; text-align:center;">The app holds the memory. You just decide who you're being.</div>
   </div>`;
+}
+
+
+/* ---- "I HATE ALL MY CLOTHES" ------------------------------------
+   Some days nothing feels right. That's a mood, not a fact. The
+   bartender talks her into something she already owns, using her own
+   history — and she answers with a tap, not an essay. */
+async function openFunk() {
+  S.funk = { turns: [], offer: null, tried: [], busy: true, history: null, typing: false };
+  render();
+  try {
+    S.funk.history = await sbGet('wear_log?select=worn_on,outcome,note,feeling_id,scents(name)&order=worn_on.desc,created_at.desc&limit=30');
+  } catch (e) { S.funk.history = []; }
+  await askFunk('start');
+}
+function funkHistoryBrief(rows) {
+  const out = { right: 'just right', off: 'not quite it', skipped: 'never put it on' };
+  return (rows || []).map(w => `${w.worn_on}: ${(w.scents || {}).name || '?'}${w.feeling_id ? ` for "${feelingLabel(w.feeling_id)}"` : ''}${w.outcome ? ` — ${out[w.outcome] || w.outcome}` : ''}${w.note ? ` (her note: ${w.note})` : ''}`).join('; ');
+}
+function funkFallback(reply) {
+  // no bartender reachable: lean on her own record
+  const tried = S.funk.tried;
+  const fresh = S.shelf.filter(p => !tried.includes(p.name));
+  if (!fresh.length) return 'You’ve turned down the whole shelf — that’s allowed. Start with lotion and see if anything calls to you after.';
+  const lovedNames = (S.funk.history || []).filter(w => w.outcome === 'right').map(w => (w.scents || {}).name);
+  const loved = fresh.find(p => lovedNames.includes(p.name));
+  const forgotten = fresh.filter(p => !p.last_worn || daysAgo(p.last_worn) > 30);
+  if (reply !== 'surprise' && loved) return `You said ${loved.name} was just right ${humanWorn(loved.last_worn) || 'not long ago'}. Your clothes didn’t change; your nose didn’t either. Two sprays and see.`;
+  const pick = forgotten[Math.floor(Math.random() * forgotten.length)] || fresh[Math.floor(Math.random() * fresh.length)];
+  return `${pick.name} hasn’t been out ${pick.last_worn ? `since ${humanWorn(pick.last_worn)}` : 'yet'}. A new thing from your own closet — one spray on the wrist first.`;
+}
+async function askFunk(reply, text) {
+  const f = S.funk; if (!f) return;
+  if (reply === 'yes') return wearFunk();
+  const said = { start: 'I hate all my clothes.', no: 'no', not_right: 'that doesn’t seem right', surprise: 'surprise me' }[reply] || text;
+  if (reply !== 'start') f.turns.push({ who: 'her', text: said });
+  if (reply === 'no' && f.offer) f.tried.push(...[f.offer.a, f.offer.b].filter(Boolean).map(x => x.name));
+  f.busy = true; f.typing = false; render();
+  const line = await ai('hate_clothes', {
+    reply, text: text || null,
+    shelf: shelfBriefText(),
+    history: funkHistoryBrief(f.history),
+    canvas: canvasDesc(),
+    turned_down: f.tried.join(', ') || null,
+    conversation: f.turns.slice(-6).map(t => `${t.who === 'her' ? 'Her' : 'You'}: ${t.text}`).join('\n') || null,
+    month: new Date().toLocaleString('en-US', { month: 'long' }),
+  }, 15000);
+  if (!S.funk) return;   // she walked away mid-pour
+  const said2 = line || funkFallback(reply);
+  f.turns.push({ who: 'bar', text: said2 });
+  let offer = offerFromReply(said2);
+  if (offer && offer.kind === 'single' && f.tried.includes(offer.a.name)) offer = null;   // don't re-offer a no
+  f.offer = offer; f.busy = false;
+  render();
+}
+async function wearFunk() {
+  const o = S.funk && S.funk.offer; if (!o) return;
+  S.funk = null;
+  if (o.kind === 'topup') await chooseTopup(o.b.id, o.a.name);
+  else if (o.kind === 'combo' && o.b && o.a.id !== o.b.id) await chooseCombo(o.a.id, o.b.id);
+  else await chooseScent(o.a.id);
+}
+function renderFunk(ac) {
+  if (!S.funk) return `
+    <div onclick="openFunk()" class="ghost-pill" style="margin-top:12px; font-style:italic; font-family:'Newsreader', serif; font-size:14.5px;">I hate all my clothes</div>`;
+  const f = S.funk;
+  const turns = f.turns.map(t => t.who === 'her'
+    ? `<div style="align-self:flex-end; max-width:80%; font-size:13.5px; color:#FBF8F2; background:${ac}; padding:7px 12px; border-radius:14px 14px 4px 14px;">${esc(t.text)}</div>`
+    : `<div class="voice" style="font-size:16px; line-height:1.5;">${esc(t.text)}</div>`).join('');
+  const o = f.offer;
+  const offerLabel = !o ? '' : o.kind === 'combo' ? `yes — ${o.b.name} over ${o.a.name}` : o.kind === 'topup' ? `yes — add ${o.b.name} over it` : `yes, ${o.a.name}`;
+  const qr = (label, act) => `<div class="ghost-pill" style="padding:8px 13px;" onclick="askFunk('${act}')">${label}</div>`;
+  const replies = f.busy ? `<div class="voice" style="font-size:15px; color:#8A7D6C;">pouring…</div>` : f.typing ? `
+      <textarea id="funk-box" class="aside" style="min-height:48px;" placeholder="what’s actually wrong today…"></textarea>
+      <div style="display:flex; justify-content:flex-end; gap:8px; margin-top:8px;">
+        <div class="ghost-pill" style="padding:8px 13px;" onclick="S.funk.typing=false; render()">back</div>
+        <button class="pill-btn" style="background:${ac}; font-size:12.5px; padding:8px 16px;" onclick="(()=>{const t=document.getElementById('funk-box').value.trim(); if(t) askFunk('text', t);})()">tell the bartender →</button>
+      </div>` : `
+      <div style="display:flex; flex-wrap:wrap; gap:8px;">
+        ${o ? `<div class="pill-btn" style="background:${ac}; font-size:12.5px; padding:8px 14px;" onclick="askFunk('yes')">${esc(offerLabel)} ✓</div>` : ''}
+        ${o ? qr('no', 'no') : ''}
+        ${qr('that doesn’t seem right', 'not_right')}
+        ${qr('surprise me', 'surprise')}
+        <div class="mono-chip" style="cursor:pointer;" onclick="S.funk.typing=true; render()">say more…</div>
+      </div>`;
+  return `
+    <div class="reveal" style="margin-top:16px; padding:15px 16px; border-radius:15px; background:#F3F0E6; border:1px solid #E1DAC8; border-left:3px solid ${ac};">
+      <div style="display:flex; justify-content:space-between; align-items:baseline;">
+        <div class="kicker">nothing feels right</div>
+        <div onclick="S.funk=null; render()" style="font-size:12px; color:#A99E8E; cursor:pointer;">never mind</div>
+      </div>
+      <div style="display:flex; flex-direction:column; gap:10px; margin-top:10px;">${turns}</div>
+      <div style="margin-top:13px;">${replies}</div>
+    </div>`;
 }
 
 /* ---- the counter (bottom of the wardrobe): lean on it anytime ---- */
